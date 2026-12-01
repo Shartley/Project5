@@ -1,9 +1,9 @@
 extends RefCounted
 ## The player's weapons in Armory order. Each one's numbers live in resources/weapons/<id>.tres.
 
-const IDS := ["rusty_dagger", "iron_shortsword", "steel_dagger", "knight_longsword"]
+const IDS := ["rusty_dagger", "iron_shortsword", "mana_bow", "steel_dagger", "knight_longsword"]
 ## Owned at the start of a session; the first is equipped.
-const STARTING := ["rusty_dagger", "iron_shortsword"]
+const STARTING := ["rusty_dagger", "iron_shortsword", "mana_bow"]
 const DEFAULT := "rusty_dagger"
 ## Granted on the first Goblin Warren clear (the Chieftain drops the Steel Dagger, GDD 2.3).
 const WARREN_REWARDS := ["steel_dagger", "knight_longsword"]
@@ -15,6 +15,10 @@ static func find(id: String) -> Resource:
 	if id not in IDS:
 		return null
 	return load("res://resources/weapons/%s.tres" % id)
+
+
+static func is_bow(definition: Resource) -> bool:
+	return definition != null and definition.kind == "bow"
 
 
 static func all() -> Array:

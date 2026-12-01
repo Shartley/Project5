@@ -5,7 +5,9 @@ extends Node3D
 signal hovered_slot(id: String)
 const Weapons = preload("res://scripts/weapons.gd")
 const Art = preload("res://scripts/world_builder.gd")
-const SPACING := 0.25
+const SPACING := 0.22
+## The bow is a metre tall, so the shelf shows it lying flat at this scale.
+const BOW_SCALE := 0.55
 ## How close (m) the grip pose must be to a hilt to take it.
 const GRAB_RADIUS := 0.12
 ## Where the hilts sit relative to the head: forward and down.
@@ -48,6 +50,11 @@ func _ready() -> void:
 		add_child(root)
 		var model: Node3D = definition.scene.instantiate()
 		root.add_child(model)
+		if Weapons.is_bow(definition):
+			# Upper limb pointing away, string facing up, grip a little further out.
+			model.scale = Vector3.ONE * BOW_SCALE
+			model.rotation.x = -PI / 2.0
+			model.position = Vector3(0, 0, -0.22)
 		var pad := MeshInstance3D.new()
 		var disc := CylinderMesh.new()
 		disc.top_radius = 0.055
@@ -55,7 +62,7 @@ func _ready() -> void:
 		disc.height = 0.004
 		disc.radial_segments = 24
 		pad.mesh = disc
-		pad.position = Vector3(0, -0.028, 0)
+		pad.position = model.position + Vector3(0, -0.028, 0)
 		root.add_child(pad)
 		var label := Label3D.new()
 		label.pixel_size = 0.0008
@@ -65,13 +72,14 @@ func _ready() -> void:
 		label.outline_size = 8
 		label.outline_modulate = Art.NAVY
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.position = Vector3(0, 0.07, 0.03)
+		label.position = model.position + Vector3(0, 0.07, 0.03)
 		label.no_depth_test = true
 		root.add_child(label)
 		var meshes: Array[MeshInstance3D] = []
 		for node in model.find_children("*", "MeshInstance3D", true, false):
 			meshes.append(node)
-		slots.append({"id": id, "root": root, "pad": pad, "label": label, "meshes": meshes})
+		# Where the hand takes the weapon: its grip (the model origin).
+		slots.append({"id": id, "root": root, "grab": model, "pad": pad, "label": label, "meshes": meshes})
 
 static func glow_material(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
@@ -121,7 +129,7 @@ func update_hand(hand_position: Vector3, grip_down: bool) -> String:
 	var nearest := -1
 	var best := GRAB_RADIUS
 	for i in range(slots.size()):
-		var distance: float = hand_position.distance_to(slots[i].root.global_position)
+		var distance: float = hand_position.distance_to(slots[i].grab.global_position)
 		if distance < best:
 			best = distance
 			nearest = i
@@ -140,5 +148,5 @@ func update_hand(hand_position: Vector3, grip_down: bool) -> String:
 func hilt_position(id: String) -> Vector3:
 	for slot: Dictionary in slots:
 		if slot.id == id:
-			return slot.root.global_position
+			return slot.grab.global_position
 	return Vector3.INF

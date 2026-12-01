@@ -44,6 +44,26 @@ static func vr_swing(blade_speed: float) -> float:
 	return clampf((blade_speed - 1.5) / 3.5, 0.0, 1.2)
 
 
+## Mana Bow (an addition to the GDD). A draw is a fraction from 0 (string at rest) to 1 (full).
+## Arrows need at least a quarter draw; on the keyboard a full draw takes 0.8 s of holding.
+const BOW_MIN_DRAW := 0.25
+const BOW_DESKTOP_DRAW_TIME := 0.8
+const BOW_COOLDOWN := 0.3
+const ARROW_LIFETIME := 2.0
+const ARROW_MIN_SPEED := 12.0
+
+
+## Takes the place of "swing" in the damage formula: 0.6 at the minimum quarter draw, 1.2 at
+## full draw (the same top value as a full-speed VR swing).
+static func bow_draw(fraction: float) -> float:
+	return clampf(0.4 + 0.8 * fraction, 0.0, 1.2)
+
+
+## Arrow speed for a draw: from ARROW_MIN_SPEED up to the bow's full-draw speed.
+static func arrow_speed(full_speed: float, fraction: float) -> float:
+	return lerpf(ARROW_MIN_SPEED, full_speed, clampf(fraction, 0.0, 1.0))
+
+
 static func attack_profile(heavy: bool) -> Dictionary:
 	return HEAVY if heavy else LIGHT
 

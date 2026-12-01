@@ -28,7 +28,8 @@ The fastest way to play in the headset: the game runs on the PC and streams to t
 
 Quick checklist before calling a weapon "done" in VR:
 
-- The sword sits naturally in your hand. If it points the wrong way, change `vr_grip_rotation_degrees` in `resources/weapons/<weapon>.tres` (for example `Vector3(-20, 0, 0)` tilts the blade down 20°).
+- The sword points where the controller points, with the hilt in your palm. If you want it angled differently, change `vr_grip_rotation_degrees` in `resources/weapons/<weapon>.tres` (for example `Vector3(-20, 0, 0)` tilts the blade down 20°).
+- The Mana Bow sits in your left hand. Put your right hand on the string, squeeze the trigger, pull back and let go: an arrow flies along the line from your hand through the bow and costs 2 MP.
 - A fast swing shows a damage number and buzzes the controller; waving slowly does nothing.
 - Holding the blade in a Goblin's swing blocks it; a sharp strike on its club just before impact shows **[Perfect.]**.
 - Below 30% HP the edge of your view glows red.

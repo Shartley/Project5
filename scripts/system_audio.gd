@@ -3,7 +3,7 @@ extends Node
 var sounds: Dictionary = {}
 
 func _ready() -> void:
-	for item in [["beat", 660.0, 0.08], ["good", 880.0, 0.12], ["parry", 1200.0, 0.18], ["hit", 120.0, 0.12], ["warning", 320.0, 0.2], ["reward", 1046.5, 0.4], ["heart", 55.0, 0.16]]:
+	for item in [["beat", 660.0, 0.08], ["good", 880.0, 0.12], ["parry", 1200.0, 0.18], ["hit", 120.0, 0.12], ["warning", 320.0, 0.2], ["reward", 1046.5, 0.4], ["heart", 55.0, 0.16], ["shoot", 1500.0, 0.09]]:
 		sounds[item[0]] = make_tone(item[1], item[2])
 
 func make_tone(frequency: float, duration: float) -> AudioStreamWAV:

@@ -44,7 +44,7 @@ Progress lasts for the current launch. F1 > **Reset entire session** restores th
 | --- | --- |
 | WASD / mouse | Move / look |
 | Shift | Sprint; adds Fatigue |
-| Left click / hold 0.5 s and release | Light / heavy dagger attack (heavy is ×1.2) |
+| Left click / hold 0.5 s and release | Light / heavy dagger attack (heavy is ×1.2); with the Mana Bow, hold to draw and release to shoot |
 | Right click / hold | Parry / block |
 | Space | Dash; defaults backward without a movement key |
 | E | Start workout while on the blue pad |
@@ -79,10 +79,15 @@ The Armory (pause or status menu) lists every weapon. On Quest it also shows a h
 | --- | --- | --- | --- | --- | --- |
 | Rusty Dagger | 10 | – | 20 cm | 2.2 m | Start (equipped) |
 | Iron Shortsword | 12 | – | 50 cm | 2.5 m | Start |
+| Mana Bow | 9 per arrow | – | bow, 2 MP an arrow | arrows | Start |
 | Steel Dagger | 14 | 12 | 20 cm | 2.2 m | First Goblin Warren clear (the Chieftain's drop) |
 | Knight's Longsword | 17 | 14 | 80 cm | 2.8 m | First Goblin Warren clear |
 
-The daggers are the GDD's (2.1). **The two swords are additions to the GDD** for VR sword play; Rickey owns Attack/Combat, so their numbers are open to his review.
+The daggers are the GDD's (2.1). **The two swords and the Mana Bow are additions to the GDD**; Rickey owns Attack/Combat, so their numbers are open to his review.
+
+**Mana Bow:** held in the left hand in VR. Put your right hand on the string, squeeze the trigger (or grip), pull back and let go; the arrow flies along the line from your hand through the bow. Each arrow costs 2 MP and needs at least a quarter draw; a fuller draw flies faster and hits harder (the draw takes swing's place in the damage formula, 0.6 to 1.2). On the keyboard, hold left click to draw (full in 0.8 s) and release to shoot at the crosshair. The bow cannot block or parry in VR. Arrows fly straight, stop at walls, and count head and body zones like a blade.
+
+In VR every weapon points where the controller points (the controller's aim direction), held at the palm.
 
 ## Launch and automated checks
 
@@ -141,12 +146,13 @@ The **Quest Debug** Android preset targets ARM64 and core OpenXR using Godot's p
 | Hold right grip and swing | Attack. A touch counts once the blade has moved 0.3 m within 0.25 s, at most once per enemy every 0.25 s; faster swings hit harder (swing = (blade speed − 1.5) ÷ 3.5, up to 1.2). Hits buzz the controller |
 | Right grip, blade in the attack's path | Block; striking the enemy's club or spear at 2 m/s within the parry window earns Perfect |
 | Menu or X > Armory, then right grip on a hilt | Take a weapon from the shelf (or use the Armory buttons) |
+| Mana Bow (left hand): right trigger on the string, pull back, let go | Shoot a mana arrow (2 MP) |
 | Left grip + 0.25 m lunge in 0.2 seconds | Dash |
 | Stats > Hold potion, then left grip + bottle to mouth | Consume potion |
 
 The left wrist displays HP, MP, Fatigue and the equipped weapon, and the edge of your view glows red below 30% HP. Recenter/tracking loss clears gesture history. Menus pause gameplay, and controller-tracking loss opens the pause menu. Stand fully upright before starting a workout to calibrate height.
 
-**Current validation:** desktop and simulated input have been tested. The simulated-XR tests drive the real rig and combat code: fast and slow sword swings, the per-enemy cooldown, walking with a still blade, dagger vs longsword reach, a Perfect parry against the Goblin's animated club, and taking a weapon from the Armory shelf. This machine is missing Android export templates, Android SDK, and Java. No APK or real-headset performance result is claimed. On Quest, verify how each weapon sits in the hand (tune `vr_grip_rotation_degrees` in its `.tres` if needed), swings and their buzz, the Armory shelf, wrist/menu readability, pokes/rays, all gestures, two-enemy parries, tracking loss/recenter, scene transitions, and a stable 72 FPS before marking XR accepted.
+**Current validation:** desktop and simulated input have been tested. The simulated-XR tests drive the real rig and combat code: fast and slow sword swings, the per-enemy cooldown, walking with a still blade, dagger vs longsword reach, a Perfect parry against the Goblin's animated club, taking a weapon from the Armory shelf, the sword following the controller's aim direction, and drawing and shooting the Mana Bow (short draws and empty MP fire nothing). This machine is missing Android export templates, Android SDK, and Java. No APK or real-headset performance result is claimed. On Quest, verify how each weapon sits in the hand (tune `vr_grip_rotation_degrees` in its `.tres` if needed), swings and their buzz, the Armory shelf, wrist/menu readability, pokes/rays, all gestures, two-enemy parries, tracking loss/recenter, scene transitions, and a stable 72 FPS before marking XR accepted.
 
 ## Project structure
 
@@ -156,7 +162,7 @@ The left wrist displays HP, MP, Fatigue and the equipped weapon, and the edge of
 - `scripts/player_rig.gd`, `scripts/test_enemy.gd`, `scripts/world_builder.gd`: replaceable stand-ins.
 - `scripts/system_ui.gd`, `scripts/system_audio.gd`: shared presentation.
 - `resources/`: seven enemy definitions, four weapon definitions, and the Quest action map.
-- `scripts/weapons.gd`, `scripts/weapon_definition.gd`, `scripts/armory_rack.gd`: the weapon list, its data format, and the VR Armory shelf.
+- `scripts/weapons.gd`, `scripts/weapon_definition.gd`, `scripts/armory_rack.gd`, `scripts/mana_arrow.gd`: the weapon list, its data format, the VR Armory shelf, and the Mana Bow's arrows.
 - `tests/`: numerical, integration, simulated-controller, and rendered-input checks.
 
 The [implementation plan](docs/ROCKY_IMPLEMENTATION_PLAN.md) records the original scope and defaults. The [integration handoff](docs/ROCKY_INTEGRATION.md) describes the actual APIs and limitations. Generated caches and exported builds are excluded from version control.

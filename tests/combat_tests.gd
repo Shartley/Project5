@@ -30,6 +30,9 @@ func _initialize() -> void:
 	await test_weapon_damage()
 	await test_vr_swings()
 	await test_enemy_weapon_follows_club()
+	await test_weapon_points_along_aim()
+	await test_vr_bow()
+	await test_desktop_bow()
 	print("COMBAT TESTS: %d checks, %d failures" % [checks, failures.size()])
 	quit(0 if failures.is_empty() else 1)
 
@@ -183,13 +186,17 @@ func test_forgiving_aim() -> void:
 
 
 func test_weapons() -> void:
-	var expected := {"rusty_dagger": 10.0, "iron_shortsword": 12.0, "steel_dagger": 14.0, "knight_longsword": 17.0}
-	check(Weapons.IDS.size() == 4 and Weapons.all().size() == 4, "Four weapons in the Armory")
+	var expected := {"rusty_dagger": 10.0, "iron_shortsword": 12.0, "steel_dagger": 14.0, "knight_longsword": 17.0, "mana_bow": 9.0}
+	check(Weapons.IDS.size() == 5 and Weapons.all().size() == 5, "Five weapons in the Armory")
 	for id: String in expected:
 		var definition: Resource = Weapons.find(id)
 		check(definition != null and definition.id == id and is_equal_approx(definition.base_damage, expected[id]), "Weapon resource %s has base %d" % [id, expected[id]])
 		var model: Node3D = definition.scene.instantiate()
-		check(model.get_node_or_null("BladeBase") is Marker3D and model.get_node_or_null("Tip") is Marker3D, "%s scene has BladeBase and Tip markers" % id)
+		var markers: Array = ["LimbTop", "LimbBottom", "StringRest", "ArrowRest"] if Weapons.is_bow(definition) else ["BladeBase", "Tip"]
+		var has_all := true
+		for marker: String in markers:
+			has_all = has_all and model.get_node_or_null(marker) is Marker3D
+		check(has_all, "%s scene has its %s markers" % [id, ", ".join(markers)])
 		model.free()
 	check(is_equal_approx(Weapons.find("steel_dagger").base_damage, Rules.STEEL_DAGGER) and is_equal_approx(Weapons.find("rusty_dagger").base_damage, Rules.RUSTY_DAGGER), "Dagger bases match the GDD numbers")
 	check(Weapons.find("steel_dagger").strength_required == 12, "The Steel Dagger needs Strength 12")
@@ -240,6 +247,7 @@ func make_xr_game() -> Node:
 	game.player = rig
 	game.add_child(rig)
 	rig.equip(root.get_node("PlayerStats").weapon())
+	rig.arrow_released.connect(game.fire_arrow)
 	game.ui.get_parent().remove_child(game.ui)
 	game.xr_enabled = true
 	game.setup_xr_ui()
@@ -356,5 +364,120 @@ func test_enemy_weapon_follows_club() -> void:
 		await process_frame
 		await process_frame
 		check(enemy.blade_tip().distance_to(idle_tip) > 0.1, "%s weapon tip moves with the wind-up animation" % kind)
+	game.queue_free()
+	await process_frame
+
+
+func test_weapon_points_along_aim() -> void:
+	var stats: Node = root.get_node("PlayerStats")
+	stats.reset()
+	var game = await make_xr_game()
+	var rig = game.player
+	stats.equip_weapon("iron_shortsword")
+	var head := Transform3D(Basis.IDENTITY, Vector3(0, 1.7, 0))
+	var left := Transform3D(Basis.IDENTITY, Vector3(-0.3, 1.2, -0.2))
+	# A real grip pose's -Z runs up through the fist (here 57 degrees above level); the aim pose
+	# points along the controller, about level.
+	var grip := Transform3D(Basis(Vector3.RIGHT, 1.0), Vector3(0.25, 1.1, -0.3))
+	var aim := Basis(Vector3.RIGHT, 1.0) * Basis(Vector3.RIGHT, -1.05)
+	for i in range(40):
+		rig.feed_simulated_pose(head, left, grip, true, {})
+		rig.right_aim.transform = Transform3D(aim, grip.origin + Vector3(0, 0.02, -0.06))
+		rig.update_xr(TICK, stats)
+	var blade: Vector3 = (rig.weapon.global_basis * Vector3.FORWARD).normalized()
+	check(blade.dot((rig.right_aim.global_basis * Vector3.FORWARD).normalized()) > 0.999, "The sword points where the controller aims")
+	check(blade.dot((rig.right.global_basis * Vector3.FORWARD).normalized()) < 0.9, "The sword no longer points up the grip pose's axis")
+	check(absf(blade.y) < 0.1, "With the controller held level, the blade is level (y = %.2f)" % blade.y)
+	check(rig.weapon.global_position.distance_to(rig.right.global_position) < 0.001, "The hilt stays in the palm (the grip position)")
+	stats.reset()
+	game.queue_free()
+	await process_frame
+
+
+## One 72 Hz tick with the bow in the left hand and the right hand at `draw_hand`.
+func bow_tick(game: Node, bow_hand: Transform3D, draw_hand: Vector3, trigger: float) -> void:
+	var head := Transform3D(Basis.IDENTITY, Vector3(0, 1.7, 0))
+	game.player.feed_simulated_pose(head, bow_hand, Transform3D(Basis.IDENTITY, draw_hand), true, {"right_trigger_value": trigger})
+	game.now += TICK
+	game.player.advance(TICK, root.get_node("PlayerStats"))
+	game.update_xr_combat()
+	game.update_arrows(TICK)
+
+
+## Takes hold of the string, pulls the right hand back `pull` metres over 0.3 s and lets go.
+func draw_and_release(game: Node, bow_hand: Transform3D, pull: float) -> void:
+	var string_rest: Vector3 = bow_hand * Vector3(0, 0.035, 0.2)
+	bow_tick(game, bow_hand, string_rest, 0.0)
+	bow_tick(game, bow_hand, string_rest, 1.0)
+	for i in range(22):
+		bow_tick(game, bow_hand, string_rest + Vector3(0, 0, pull * (i + 1) / 22.0), 1.0)
+	bow_tick(game, bow_hand, string_rest + Vector3(0, 0, pull), 0.0)
+
+
+func test_vr_bow() -> void:
+	var stats: Node = root.get_node("PlayerStats")
+	stats.reset()
+	var game = await make_xr_game()
+	var rig = game.player
+	check(stats.equip_weapon("mana_bow") and rig.weapon_is_bow and rig.weapon.get_parent() == rig.left, "The Mana Bow goes into the VR left hand")
+	check(rig.right_stub.visible, "The empty right hand is shown while it draws")
+	var goblin = game.spawn_enemy("goblin", Vector3.ZERO, false)
+	place_still(game, goblin, Vector3(0, 0, -4.0))
+	var bow_hand := Transform3D(Basis.IDENTITY, Vector3(0.0, 0.95, -0.45))
+	var string_rest: Vector3 = bow_hand * Vector3(0, 0.035, 0.2)
+	bow_tick(game, bow_hand, string_rest, 0.0)
+	bow_tick(game, bow_hand, string_rest, 1.0)
+	check(rig.bow_nocked, "Squeezing the trigger at the string takes hold of it")
+	for i in range(22):
+		bow_tick(game, bow_hand, string_rest + Vector3(0, 0, 0.6 * (i + 1) / 22.0), 1.0)
+	check(rig.bow_draw > 0.55 and game.arrows.is_empty(), "Pulling back 0.6 m draws the bow fully without shooting (draw %.2f m)" % rig.bow_draw)
+	bow_tick(game, bow_hand, string_rest + Vector3(0, 0, 0.6), 0.0)
+	check(game.arrows.size() == 1 and is_equal_approx(stats.mp, 18.0), "Letting go looses one mana arrow for 2 MP")
+	for i in range(20):
+		bow_tick(game, bow_hand, string_rest, 0.0)
+	# 9 x 1.2 (full draw) = 10.8 -> 11, or 16 on a crit.
+	check(40.0 - goblin.hp in [11.0, 16.0], "The arrow flies 4 m and hits the Goblin (dealt %d)" % (40.0 - goblin.hp))
+	check(game.arrows.is_empty(), "The arrow is used up by the hit")
+	var before: float = goblin.hp
+	draw_and_release(game, bow_hand, 0.08)
+	check(game.arrows.is_empty() and is_equal_approx(stats.mp, 18.0), "A short draw (under a quarter) shoots nothing and costs nothing")
+	stats.mp = 1.0
+	draw_and_release(game, bow_hand, 0.6)
+	check(game.arrows.is_empty() and is_equal_approx(stats.mp, 1.0) and goblin.hp == before, "Without 2 MP the bow does not shoot")
+	game.player.feed_simulated_pose(Transform3D(Basis.IDENTITY, Vector3(0, 1.7, 0)), bow_hand, Transform3D(Basis.IDENTITY, Vector3(0.3, 1.0, -0.2)), true, {"right_grip_value": 1.0})
+	game.player.advance(TICK, stats)
+	check(not rig.is_blocking, "The bow cannot block")
+	stats.reset()
+	check(rig.weapon.get_parent() == rig.right and not rig.right_stub.visible, "Swapping back to a dagger returns the weapon to the right hand")
+	game.queue_free()
+	await process_frame
+
+
+func test_desktop_bow() -> void:
+	var stats: Node = root.get_node("PlayerStats")
+	stats.reset()
+	var game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	game.set_physics_process(false)
+	await process_frame
+	game.set_menu("")
+	game.change_room("penalty")
+	stats.equip_weapon("mana_bow")
+	var goblin = game.spawn_enemy("goblin", Vector3.ZERO, false)
+	place_still(game, goblin, Vector3(0, 0, -3.0))
+	game.player.head.rotation.x = atan2(0.75 - 1.7, 3.0)  # aim at the Goblin's middle
+	game.handle_intent("attack")
+	game.player.charge = 1.0  # held for a second: a full draw
+	game.handle_intent("attack_release")
+	check(game.arrows.size() == 1 and is_equal_approx(stats.mp, 18.0), "Holding and releasing left click shoots a mana arrow for 2 MP")
+	for i in range(20):
+		game.update_arrows(TICK)
+	check(40.0 - goblin.hp in [11.0, 16.0], "The keyboard arrow hits what the crosshair is on (dealt %d)" % (40.0 - goblin.hp))
+	game.now += 1.0
+	game.handle_intent("attack")
+	game.player.charge = 0.1
+	game.handle_intent("attack_release")
+	check(game.arrows.is_empty() and is_equal_approx(stats.mp, 18.0), "A quick click does not draw the bow far enough to shoot")
+	stats.reset()
 	game.queue_free()
 	await process_frame

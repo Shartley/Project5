@@ -234,7 +234,7 @@ func show_page(id: String) -> void:
 			button(body, "Armory / choose a weapon", func(): action.emit("armory", null))
 			if OS.is_debug_build():
 				button(body, "Test controls / F1", func(): action.emit("debug_page", null))
-			paragraph("Left stick move / click sprint / right stick snap turn\nX status / Menu pause / A start workout\nHold right grip and swing to attack / hold the blade in the attack's path to block\nLeft grip + lunge to dash / Menus: right ray + trigger, or poke" if game.xr_enabled else "WASD move  /  mouse look  /  Shift sprint\nE interact  /  Tab status  /  Esc pause\nLeft click attack  /  Right click block & parry  /  Space dash", Color("8fa9bd"))
+			paragraph("Left stick move / click sprint / right stick snap turn\nX status / Menu pause / A start workout\nHold right grip and swing to attack / hold the blade in the attack's path to block\nMana Bow: right trigger on the string, pull back, let go\nLeft grip + lunge to dash / Menus: right ray + trigger, or poke" if game.xr_enabled else "WASD move  /  mouse look  /  Shift sprint\nE interact  /  Tab status  /  Esc pause\nLeft click attack (hold to draw a bow)  /  Right click block & parry  /  Space dash", Color("8fa9bd"))
 		"stats":
 			page_title.text = "SYSTEM / STATUS"
 			points_label = text(body, "", 20, GOLD)
@@ -269,6 +269,8 @@ func show_page(id: String) -> void:
 				body.add_child(row)
 				var needs := ("Strength %d" % definition.strength_required) if definition.strength_required > 0 else "no Strength needed"
 				var details := "Base %d   /   %d cm blade   /   %s" % [int(definition.base_damage), roundi(Weapons.blade_length(weapon_id) * 100.0), needs]
+				if Weapons.is_bow(definition):
+					details = "Base %d   /   mana arrows, %d MP each   /   %s" % [int(definition.base_damage), int(definition.mana_cost), needs]
 				var info := text(row, "%s\n%s\n%s" % [definition.display_name, details, definition.description if owned else "Locked: " + definition.unlock_hint], 16, WHITE if owned else Color("8fa9bd"))
 				info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -282,9 +284,9 @@ func show_page(id: String) -> void:
 				armory_buttons[weapon_id] = equip_button
 			if game.xr_enabled:
 				paragraph("Or reach down to the weapon shelf below this window and squeeze right grip on a hilt.", BLUE)
-				paragraph("Hold right grip and swing. Faster swings hit harder, and a longer blade reaches further.", Color("8fa9bd"))
+				paragraph("Swords: hold right grip and swing; faster swings hit harder. Mana Bow (left hand): right trigger on the string, pull back and let go; a fuller draw hits harder.", Color("8fa9bd"))
 			else:
-				paragraph("Left click to attack. Swords reach further than daggers.", Color("8fa9bd"))
+				paragraph("Left click to attack; swords reach further than daggers. With the Mana Bow, hold left click to draw and let go to shoot at the crosshair.", Color("8fa9bd"))
 			button(body, "Status & potions", func(): action.emit("stats", null))
 		"training":
 			page_title.text = "SYSTEM / TRAINING"
@@ -349,7 +351,7 @@ func update_view(delta: float) -> void:
 	context.text = {"hub": "PERSONAL CHAMBER", "training": "PRACTICE CHAMBER", "penalty": "PENALTY ZONE", "warren": "GOBLIN WARREN  /  RANK E"}.get(game.room, "SYSTEM")
 	objective.text = "LOW HP!  /  " if low_hp.visible else ""
 	objective.text += "SPRINT / DASH LOCKED" if PlayerStats.exhausted else "%d STAT POINTS AVAILABLE" % PlayerStats.points
-	controls.text = "WASD Move   Shift Sprint   LMB Attack   RMB Parry/Block   Space Dash\nTab Status   1/2/3 Potions   Esc Pause   F1 Test Controls"
+	controls.text = "WASD Move   Shift Sprint   LMB Attack (hold: draw bow)   RMB Parry/Block   Space Dash\nTab Status   1/2/3 Potions   Esc Pause   F1 Test Controls"
 	if game.workout.active:
 		var key: String = "SPACE / SQUAT" if game.workout.action() == "squat" else "J or K / PUNCH"
 		var until: float = maxf(0.0, game.workout.next_beat - game.workout.elapsed)

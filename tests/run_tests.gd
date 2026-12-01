@@ -148,7 +148,7 @@ func test_weapon_inventory() -> void:
 	var stats := Stats.new()
 	var changes: Array[String] = []
 	stats.weapon_changed.connect(func(id: String): changes.append(id))
-	check(stats.owned_weapons == ["rusty_dagger", "iron_shortsword"] and stats.equipped_weapon == "rusty_dagger", "Start with the Rusty Dagger equipped and the Iron Shortsword owned")
+	check(stats.owned_weapons == ["rusty_dagger", "iron_shortsword", "mana_bow"] and stats.equipped_weapon == "rusty_dagger", "Start with the Rusty Dagger equipped and the Iron Shortsword and Mana Bow owned")
 	check(stats.weapon().id == "rusty_dagger" and stats.weapon().base_damage == 10.0, "Equipped weapon definition")
 	check(stats.equip_weapon("iron_shortsword") and changes == ["iron_shortsword"], "Starting sword equips and announces the change")
 	check(stats.equip_weapon("iron_shortsword") and changes.size() == 1, "Re-equipping the same weapon is a no-op")
@@ -161,7 +161,7 @@ func test_weapon_inventory() -> void:
 	check(stats.equip_weapon("steel_dagger") and stats.equipped_weapon == "steel_dagger", "Strength 12 equips the Steel Dagger")
 	check(not stats.add_weapon("excalibur") and stats.equip_block_reason("excalibur") == "Unknown weapon.", "Unknown weapons are rejected")
 	stats.reset()
-	check(stats.owned_weapons == ["rusty_dagger", "iron_shortsword"] and stats.equipped_weapon == "rusty_dagger" and changes[-1] == "rusty_dagger", "Reset restores the starting weapons")
+	check(stats.owned_weapons == ["rusty_dagger", "iron_shortsword", "mana_bow"] and stats.equipped_weapon == "rusty_dagger" and changes[-1] == "rusty_dagger", "Reset restores the starting weapons")
 	stats.free()
 
 func test_progress() -> void:
@@ -448,7 +448,7 @@ func test_xr_ui() -> void:
 	session_stats.reset()
 	game.set_menu("armory")
 	await process_frame
-	check(game.ui.armory_buttons.size() == 4 and game.ui.armory_buttons.rusty_dagger.disabled and not game.ui.armory_buttons.iron_shortsword.disabled and game.ui.armory_buttons.knight_longsword.disabled, "Armory lists every weapon; equipped and locked ones are disabled")
+	check(game.ui.armory_buttons.size() == 5 and not game.ui.armory_buttons.mana_bow.disabled and game.ui.armory_buttons.rusty_dagger.disabled and not game.ui.armory_buttons.iron_shortsword.disabled and game.ui.armory_buttons.knight_longsword.disabled, "Armory lists every weapon; equipped and locked ones are disabled")
 	check(game.armory_rack.visible, "VR weapon shelf appears with the Armory page")
 	var shelf_hand := Transform3D(Basis.IDENTITY, game.armory_rack.hilt_position("knight_longsword"))
 	for grip in [0.0, 1.0, 0.0]:

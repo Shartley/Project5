@@ -21,3 +21,12 @@ class_name WeaponDefinition
 ## Where the weapon sits in front of the desktop camera.
 @export var desktop_position: Vector3 = Vector3(0.33, -0.28, -0.5)
 @export var desktop_rotation_degrees: Vector3 = Vector3.ZERO
+@export_group("Bow")
+## "melee" swings a blade (right hand); "bow" is held in the left hand and shoots mana arrows.
+@export_enum("melee", "bow") var kind: String = "melee"
+## MP spent on each arrow.
+@export var mana_cost: float = 2.0
+## Metres the string can be pulled back; a full draw gives the strongest, fastest arrow.
+@export var max_draw: float = 0.6
+## Arrow speed in m/s at full draw.
+@export var arrow_speed: float = 40.0

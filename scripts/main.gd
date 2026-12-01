@@ -14,6 +14,9 @@ const Rules = preload("res://scripts/models/combat_rules.gd")
 const Encounter = preload("res://scripts/models/encounter.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const ArmoryRack = preload("res://scripts/armory_rack.gd")
+const ManaArrow = preload("res://scripts/mana_arrow.gd")
+## Added to an enemy's body radius when checking whether a mana arrow hit it.
+const ARROW_RADIUS := 0.03
 const XR_PANEL_SIZE := Vector2(1.0, 0.5625)
 const XR_PANEL_DISTANCE := 0.75
 ## GDD 2.1: a VR blade hits each target at most once every 0.25 s.
@@ -56,6 +59,9 @@ var lunge_samples: Array = []
 ## Instance id -> time the blade may hit that enemy again.
 var next_hit_at: Dictionary = {}
 var armory_rack: Node3D
+## Mana arrows in flight, moved by update_arrows().
+var arrows: Array = []
+var bow_ready_at: float = 0.0
 var xr_error: String = ""
 var xr_scroll_at: float = 0.0
 var xr_wall_time: float = 0.0
@@ -93,6 +99,7 @@ func _ready() -> void:
 	player.equip(PlayerStats.weapon())
 	PlayerStats.weapon_changed.connect(func(_id: String): player.equip(PlayerStats.weapon()))
 	player.intent.connect(handle_intent)
+	player.arrow_released.connect(fire_arrow)
 	player.recentered.connect(func(): gestures.clear_history(); lunge_samples.clear())
 	audio = Audio.new()
 	add_child(audio)
@@ -185,6 +192,7 @@ func apply_room_mood(kind: String) -> void:
 
 func change_room(kind: String) -> void:
 	clear_enemies()
+	arrows.clear()  # they belong to the room being replaced
 	if is_instance_valid(world):
 		remove_child(world)
 		world.queue_free()
@@ -285,7 +293,14 @@ func handle_intent(id: String) -> void:
 					# Light attack on a click, heavy when held 0.5 s and released (GDD 2.1).
 					if not workout.active and player.swing_time < 0.0: player.charge = 0.0
 				"attack_release":
-					if player.charge >= 0.0:
+					if player.charge >= 0.0 and player.weapon_is_bow:
+						# Mana Bow: holding drew the string; let go to shoot at the crosshair.
+						var fraction := minf(1.0, player.charge / Rules.BOW_DESKTOP_DRAW_TIME)
+						player.charge = -1.0
+						if fraction >= Rules.BOW_MIN_DRAW:
+							var forward: Vector3 = -player.camera.global_basis.z
+							fire_arrow(player.camera.global_position + forward * 0.6, forward, fraction)
+					elif player.charge >= 0.0:
 						var heavy: bool = player.charge >= Rules.HEAVY_HOLD
 						if player.start_swing(heavy): swing_hit = false
 				"block": record_defense_attempt()
@@ -439,6 +454,7 @@ func simulate(delta: float) -> void:
 	if room == "warren": encounter.advance(delta)
 	if pending_return: return
 	update_enemies(delta)
+	update_arrows(delta)
 	if xr_enabled:
 		update_xr_combat()
 	elif Rules.attack_active(player.swing_heavy, player.swing_time) and not swing_hit:
@@ -556,14 +572,16 @@ func desktop_hit() -> void:
 
 ## Rickey's damage (GDD 2.1): base x swing x Strength x zone x crit - armor. `point` is where
 ## the blow landed; its height on the body picks head, torso or limb.
-func hit_enemy(enemy: CharacterBody3D, multiplier: float, point: Vector3 = Vector3.INF) -> void:
+## `base` is the weapon's base damage; a mana arrow passes the bow's, otherwise the equipped
+## weapon's is used.
+func hit_enemy(enemy: CharacterBody3D, multiplier: float, point: Vector3 = Vector3.INF, base: float = -1.0) -> void:
 	if not is_instance_valid(enemy) or enemy.state == "dying":
 		return
 	if not point.is_finite():
 		point = enemy.global_position + Vector3(0, enemy.body_height * 0.6, 0)
 	var zone := Rules.zone_for_height(point.y - enemy.global_position.y, enemy.body_height)
 	var crit := rng.randf() < PlayerStats.crit_chance()
-	var raw := float(Rules.damage(PlayerStats.weapon().base_damage, multiplier, PlayerStats.damage_multiplier(), zone, crit, 0.0))
+	var raw := float(Rules.damage(base if base >= 0.0 else PlayerStats.weapon().base_damage, multiplier, PlayerStats.damage_multiplier(), zone, crit, 0.0))
 	var result: Dictionary = enemy.receive_hit(raw, now)
 	audio.play_cue("hit", point)
 	spark(point, crit)
@@ -634,6 +652,67 @@ func spawn_from_dark(enemy_type: String, slot: int) -> void:
 	var enemy := spawn_enemy(enemy_type, Vector3(lanes[slot % lanes.size()] + rng.randf_range(-0.8, 0.8), 0.0, -9.0), false)
 	enemy.ready_at = now + 1.5
 
+## Looses a mana arrow from the Mana Bow if there is enough MP. Its tip starts at `origin`;
+## `fraction` is how far the string was drawn (0 to 1), which sets speed and damage.
+func fire_arrow(origin: Vector3, direction: Vector3, fraction: float) -> bool:
+	var bow: Resource = PlayerStats.weapon()
+	if not Weapons.is_bow(bow) or menu_open or PlayerStats.dead or now < bow_ready_at or not is_instance_valid(world):
+		return false
+	if not PlayerStats.try_spend_mp(bow.mana_cost):
+		ui.notify("Not enough MP for a mana arrow (%d MP)." % int(bow.mana_cost))
+		if xr_enabled: player.buzz(player.left, 0.15, 0.05)
+		return false
+	bow_ready_at = now + Rules.BOW_COOLDOWN
+	var arrow := ManaArrow.new()
+	world.add_child(arrow)
+	arrow.launch(origin, direction, Rules.arrow_speed(bow.arrow_speed, fraction), Rules.bow_draw(fraction), bow.base_damage)
+	arrows.append(arrow)
+	audio.play_cue("shoot", origin)
+	return true
+
+## Moves every mana arrow, then checks this tick's path against enemy bodies and the room
+## (walls and floor); the nearest thing along the path takes the hit.
+func update_arrows(delta: float) -> void:
+	var space := get_world_3d().direct_space_state
+	for arrow in arrows.duplicate():
+		if not is_instance_valid(arrow):
+			arrows.erase(arrow)
+			continue
+		var from: Vector3 = arrow.global_position
+		var to: Vector3 = from + arrow.velocity * delta
+		var path := maxf(from.distance_to(to), 0.00001)
+		var best_enemy: CharacterBody3D = null
+		var best_point := Vector3.INF
+		var best_t := INF
+		for enemy in enemies:
+			if not is_instance_valid(enemy) or enemy.state == "dying":
+				continue
+			var capsule: Array = enemy.hit_capsule()
+			var pair := Geometry3D.get_closest_points_between_segments(from, to, capsule[0], capsule[1])
+			if pair[0].distance_to(pair[1]) <= float(capsule[2]) + ARROW_RADIUS:
+				var t := from.distance_to(pair[0]) / path
+				if t < best_t:
+					best_t = t
+					best_enemy = enemy
+					best_point = pair[0]
+		var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1))
+		var wall_t := from.distance_to(wall.position) / path if not wall.is_empty() else INF
+		if best_enemy != null and best_t <= wall_t:
+			hit_enemy(best_enemy, arrow.multiplier, best_point, arrow.base_damage)
+			if xr_enabled: player.buzz(player.right, 0.2, 0.03)
+			remove_arrow(arrow)
+		elif not wall.is_empty():
+			spark(wall.position, false)
+			remove_arrow(arrow)
+		else:
+			arrow.advance_to(to, delta)
+			if arrow.age >= Rules.ARROW_LIFETIME:
+				remove_arrow(arrow)
+
+func remove_arrow(arrow: Node3D) -> void:
+	arrows.erase(arrow)
+	arrow.queue_free()
+
 ## Equips a weapon from the Armory page (mouse, ray or poke).
 func equip_weapon(id: String) -> bool:
 	if not PlayerStats.equip_weapon(id):
@@ -651,7 +730,10 @@ func update_armory_rack() -> void:
 	if picked.is_empty():
 		return
 	if equip_weapon(picked):
-		ui.notify("%s in hand. Hold right grip and swing." % PlayerStats.weapon().display_name)
+		if player.weapon_is_bow:
+			ui.notify("Mana Bow in your left hand. Right trigger on the string, pull back and let go.")
+		else:
+			ui.notify("%s in hand. Hold right grip and swing." % PlayerStats.weapon().display_name)
 		set_menu("")
 
 func finish_warren() -> void:
@@ -697,6 +779,8 @@ func update_xr_combat() -> void:
 		return
 	var armed: bool = player.xr_grip and player.blade_world_valid and player.swing_armed()
 	for enemy in enemies.duplicate():
+		if player.weapon_is_bow:
+			break  # the bow cannot hit, block or parry up close; its arrows do the work
 		if not is_instance_valid(enemy) or enemy.state == "dying":
 			continue
 		if enemy.state == "windup" and xr_blade_contact(enemy):

@@ -5,6 +5,8 @@ extends SceneTree
 
 const Rules = preload("res://scripts/models/combat_rules.gd")
 const Encounter = preload("res://scripts/models/encounter.gd")
+const Weapons = preload("res://scripts/weapons.gd")
+const TICK := 1.0 / 72.0
 
 var checks := 0
 var failures: Array[String] = []
@@ -24,6 +26,13 @@ func _initialize() -> void:
 	test_encounter()
 	await test_scene()
 	await test_forgiving_aim()
+	test_weapons()
+	await test_weapon_damage()
+	await test_vr_swings()
+	await test_enemy_weapon_follows_club()
+	await test_weapon_points_along_aim()
+	await test_vr_bow()
+	await test_desktop_bow()
 	print("COMBAT TESTS: %d checks, %d failures" % [checks, failures.size()])
 	quit(0 if failures.is_empty() else 1)
 
@@ -172,5 +181,303 @@ func test_forgiving_aim() -> void:
 	var far_hp: float = far.hp
 	game.desktop_hit()
 	check(far.hp == far_hp, "An enemy well off the aim line is not hit")
+	game.queue_free()
+	await process_frame
+
+
+func test_weapons() -> void:
+	var expected := {"rusty_dagger": 10.0, "iron_shortsword": 12.0, "steel_dagger": 14.0, "knight_longsword": 17.0, "mana_bow": 9.0}
+	check(Weapons.IDS.size() == 5 and Weapons.all().size() == 5, "Five weapons in the Armory")
+	for id: String in expected:
+		var definition: Resource = Weapons.find(id)
+		check(definition != null and definition.id == id and is_equal_approx(definition.base_damage, expected[id]), "Weapon resource %s has base %d" % [id, expected[id]])
+		var model: Node3D = definition.scene.instantiate()
+		var markers: Array = ["LimbTop", "LimbBottom", "StringRest", "ArrowRest"] if Weapons.is_bow(definition) else ["BladeBase", "Tip"]
+		var has_all := true
+		for marker: String in markers:
+			has_all = has_all and model.get_node_or_null(marker) is Marker3D
+		check(has_all, "%s scene has its %s markers" % [id, ", ".join(markers)])
+		model.free()
+	check(is_equal_approx(Weapons.find("steel_dagger").base_damage, Rules.STEEL_DAGGER) and is_equal_approx(Weapons.find("rusty_dagger").base_damage, Rules.RUSTY_DAGGER), "Dagger bases match the GDD numbers")
+	check(Weapons.find("steel_dagger").strength_required == 12, "The Steel Dagger needs Strength 12")
+	check(is_equal_approx(Weapons.find("rusty_dagger").desktop_reach, 2.2), "Daggers keep the GDD's 2.2 m keyboard ray")
+	var dagger := Weapons.blade_length("rusty_dagger")
+	var shortsword := Weapons.blade_length("iron_shortsword")
+	var longsword := Weapons.blade_length("knight_longsword")
+	check(dagger < shortsword and shortsword < longsword, "Blades get longer: dagger %.2f < shortsword %.2f < longsword %.2f m" % [dagger, shortsword, longsword])
+	check(Weapons.find("nope") == null, "Unknown weapon ids are rejected")
+
+
+func test_weapon_damage() -> void:
+	var stats: Node = root.get_node("PlayerStats")
+	stats.reset()
+	var game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	game.set_physics_process(false)
+	await process_frame
+	game.set_menu("")
+	game.change_room("penalty")
+	stats.add_weapon("knight_longsword")
+	check(not stats.equip_weapon("knight_longsword") and stats.equipped_weapon == "rusty_dagger", "The longsword is refused below Strength 14")
+	stats.stats.Strength = 14
+	check(stats.equip_weapon("knight_longsword"), "Strength 14 equips the longsword")
+	check(game.player.weapon_definition.id == "knight_longsword", "Equipping swaps the model in the player's hand")
+	var goblin = game.spawn_enemy("goblin", Vector3(0, 0, -5), false)
+	game.hit_enemy(goblin, 1.0, goblin.global_position + Vector3(0, goblin.body_height * 0.6, 0))
+	# 17 x 1.08 (Strength 14) = 18.4 -> 18, or 28 on a crit.
+	check(40.0 - goblin.hp in [18.0, 28.0], "A torso hit uses the equipped weapon's base (dealt %d)" % (40.0 - goblin.hp))
+	stats.reset()
+	check(game.player.weapon_definition.id == "rusty_dagger", "A session reset puts the Rusty Dagger back in hand")
+	game.queue_free()
+	await process_frame
+
+
+## A main scene whose player is a simulated XR rig (no headset), in the Penalty Zone with no spawns.
+func make_xr_game() -> Node:
+	var game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	game.set_physics_process(false)
+	await process_frame
+	game.set_menu("")
+	game.remove_child(game.player)
+	game.player.queue_free()
+	var rig = load("res://scripts/player_rig.gd").new()
+	rig.xr = true
+	rig.simulated = true
+	game.player = rig
+	game.add_child(rig)
+	rig.equip(root.get_node("PlayerStats").weapon())
+	rig.arrow_released.connect(game.fire_arrow)
+	game.ui.get_parent().remove_child(game.ui)
+	game.xr_enabled = true
+	game.setup_xr_ui()
+	game.change_room("penalty")
+	game.set_menu("")
+	return game
+
+
+## One 72 Hz tick with the right hand (grip pose, pointing forward) at `hand` in tracking space.
+func swing_tick(game: Node, hand: Vector3, grip: float = 1.0) -> void:
+	var head := Transform3D(Basis.IDENTITY, Vector3(0, 1.7, 0))
+	var left := Transform3D(Basis.IDENTITY, Vector3(-0.3, 1.2, -0.2))
+	game.player.feed_simulated_pose(head, left, Transform3D(Basis.IDENTITY, hand), true, {"right_grip_value": grip})
+	game.now += TICK
+	game.player.advance(TICK, root.get_node("PlayerStats"))
+	game.update_xr_combat()
+
+
+## Sweeps the hand sideways from x = start to x = end at `speed` m/s; returns how many hits landed.
+func sweep(game: Node, enemy: Node, z: float, start: float, end: float, speed: float) -> int:
+	var steps := ceili(absf(end - start) / (speed * TICK))
+	var hits := 0
+	var last: float = enemy.hp
+	for i in range(steps + 1):
+		swing_tick(game, Vector3(lerpf(start, end, float(i) / steps), 0.95, z))
+		if enemy.hp < last:
+			hits += 1
+			last = enemy.hp
+	return hits
+
+
+func place_still(game: Node, enemy: Node, at: Vector3) -> void:
+	enemy.global_position = at
+	enemy.state = "recover"  # stands still and never attacks during the check
+	enemy.ready_at = 1e9
+	game.player.place_at(Vector3(0, 0.05, 0))
+
+
+func test_vr_swings() -> void:
+	var stats: Node = root.get_node("PlayerStats")
+	stats.reset()
+	var game = await make_xr_game()
+	var rig = game.player
+	check(stats.equip_weapon("iron_shortsword") and rig.weapon_definition.id == "iron_shortsword", "The shortsword goes into the VR right hand")
+	var goblin = game.spawn_enemy("goblin", Vector3.ZERO, false)
+	place_still(game, goblin, Vector3(0, 0, -0.9))
+	await physics_frame
+	# A fast sideways swing (6 m/s) through the Goblin: exactly one hit, at full swing strength.
+	var hits := sweep(game, goblin, -0.35, 0.9, -0.9, 6.0)
+	check(hits == 1, "One fast swing through a Goblin lands one hit (got %d)" % hits)
+	# 12 x 1.2 (swing at 6 m/s) = 14.4 -> 14, or 22 on a crit.
+	check(40.0 - goblin.hp in [14.0, 22.0], "A 6 m/s shortsword swing deals 14 (22 crit), dealt %d" % (40.0 - goblin.hp))
+	check(not rig.haptic_log.is_empty() and rig.haptic_log[-1].hand == "right", "A hit buzzes the right controller")
+	# Sawing back and forth inside the body: once per 0.25 s, not every frame.
+	goblin.hp = 1000.0
+	game.player.place_at(Vector3(0, 0.05, 0))
+	var x := 0.3
+	var direction := -1.0
+	var count := 0
+	var last: float = goblin.hp
+	for i in range(30):
+		x += direction * 6.0 * TICK
+		if absf(x) >= 0.3:
+			direction = -direction
+		swing_tick(game, Vector3(x, 0.95, -0.35))
+		if goblin.hp < last:
+			count += 1
+			last = goblin.hp
+		if i == 13:
+			check(count == 1, "Only one hit in the first 0.2 s of contact (got %d)" % count)
+	check(count == 2, "A second hit lands once 0.25 s have passed (got %d in 0.42 s)" % count)
+	# A slow sweep (1 m/s) never moves the blade 0.3 m in 0.25 s, so it does not count as a swing.
+	game.player.place_at(Vector3(0, 0.05, 0))
+	var before: float = goblin.hp
+	sweep(game, goblin, -0.35, 0.9, -0.9, 1.0)
+	check(goblin.hp == before, "A slow sweep through the body does not hit")
+	# Walking (or a dash) carries a still blade through the body: no swing, no hit.
+	game.player.place_at(Vector3(0.9, 0.05, 0))
+	for i in range(30):
+		game.player.global_position.x = 0.9 - i * 6.0 * TICK
+		swing_tick(game, Vector3(0, 0.95, -0.35))
+	check(goblin.hp == before and game.player.right_speed < 0.01, "Moving the body with a still hand does not swing the blade")
+	# Reach: a Goblin 1.2 m ahead of the hand is out of a dagger's reach but inside a longsword's.
+	place_still(game, goblin, Vector3(0, 0, -1.4))
+	stats.equip_weapon("rusty_dagger")
+	check(sweep(game, goblin, -0.2, 0.9, -0.9, 6.0) == 0, "The Rusty Dagger cannot reach a Goblin 1.2 m away")
+	stats.add_weapon("knight_longsword")
+	stats.stats.Strength = 14
+	stats.equip_weapon("knight_longsword")
+	game.player.place_at(Vector3(0, 0.05, 0))
+	check(sweep(game, goblin, -0.2, 0.9, -0.9, 6.0) == 1, "The Knight's Longsword reaches the same Goblin")
+	stats.reset()
+	game.queue_free()
+	await process_frame
+
+
+func test_enemy_weapon_follows_club() -> void:
+	var game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	game.set_physics_process(false)
+	await process_frame
+	game.set_menu("")
+	game.change_room("training")
+	for kind in ["goblin", "kobold", "chieftain"]:
+		var enemy = game.spawn_enemy(kind, Vector3(0, 0, -2), true)
+		await process_frame
+		check(enemy.weapon_tip_marker != null, "%s weapon contact rides on its hand bone" % kind)
+		var length: float = enemy.blade_base().distance_to(enemy.blade_tip())
+		var expected: float = {"goblin": 0.62, "kobold": 1.36, "chieftain": 0.62 * 1.5}[kind]
+		check(absf(length - expected) < 0.03, "%s weapon contact is as long as the model's weapon (%.2f m)" % [kind, length])
+		var idle_tip: Vector3 = enemy.blade_tip()
+		enemy.begin_attack(game.now, 1.0, 900, Vector3(0, 0, 0))
+		enemy.model.find_child("AnimationPlayer", true, false).advance(0.6)
+		await process_frame
+		await process_frame
+		check(enemy.blade_tip().distance_to(idle_tip) > 0.1, "%s weapon tip moves with the wind-up animation" % kind)
+	game.queue_free()
+	await process_frame
+
+
+func test_weapon_points_along_aim() -> void:
+	var stats: Node = root.get_node("PlayerStats")
+	stats.reset()
+	var game = await make_xr_game()
+	var rig = game.player
+	stats.equip_weapon("iron_shortsword")
+	var head := Transform3D(Basis.IDENTITY, Vector3(0, 1.7, 0))
+	var left := Transform3D(Basis.IDENTITY, Vector3(-0.3, 1.2, -0.2))
+	# A real grip pose's -Z runs up through the fist (here 57 degrees above level); the aim pose
+	# points along the controller, about level.
+	var grip := Transform3D(Basis(Vector3.RIGHT, 1.0), Vector3(0.25, 1.1, -0.3))
+	var aim := Basis(Vector3.RIGHT, 1.0) * Basis(Vector3.RIGHT, -1.05)
+	for i in range(40):
+		rig.feed_simulated_pose(head, left, grip, true, {})
+		rig.right_aim.transform = Transform3D(aim, grip.origin + Vector3(0, 0.02, -0.06))
+		rig.update_xr(TICK, stats)
+	var blade: Vector3 = (rig.weapon.global_basis * Vector3.FORWARD).normalized()
+	check(blade.dot((rig.right_aim.global_basis * Vector3.FORWARD).normalized()) > 0.999, "The sword points where the controller aims")
+	check(blade.dot((rig.right.global_basis * Vector3.FORWARD).normalized()) < 0.9, "The sword no longer points up the grip pose's axis")
+	check(absf(blade.y) < 0.1, "With the controller held level, the blade is level (y = %.2f)" % blade.y)
+	check(rig.weapon.global_position.distance_to(rig.right.global_position) < 0.001, "The hilt stays in the palm (the grip position)")
+	stats.reset()
+	game.queue_free()
+	await process_frame
+
+
+## One 72 Hz tick with the bow in the left hand and the right hand at `draw_hand`.
+func bow_tick(game: Node, bow_hand: Transform3D, draw_hand: Vector3, trigger: float) -> void:
+	var head := Transform3D(Basis.IDENTITY, Vector3(0, 1.7, 0))
+	game.player.feed_simulated_pose(head, bow_hand, Transform3D(Basis.IDENTITY, draw_hand), true, {"right_trigger_value": trigger})
+	game.now += TICK
+	game.player.advance(TICK, root.get_node("PlayerStats"))
+	game.update_xr_combat()
+	game.update_arrows(TICK)
+
+
+## Takes hold of the string, pulls the right hand back `pull` metres over 0.3 s and lets go.
+func draw_and_release(game: Node, bow_hand: Transform3D, pull: float) -> void:
+	var string_rest: Vector3 = bow_hand * Vector3(0, 0.035, 0.2)
+	bow_tick(game, bow_hand, string_rest, 0.0)
+	bow_tick(game, bow_hand, string_rest, 1.0)
+	for i in range(22):
+		bow_tick(game, bow_hand, string_rest + Vector3(0, 0, pull * (i + 1) / 22.0), 1.0)
+	bow_tick(game, bow_hand, string_rest + Vector3(0, 0, pull), 0.0)
+
+
+func test_vr_bow() -> void:
+	var stats: Node = root.get_node("PlayerStats")
+	stats.reset()
+	var game = await make_xr_game()
+	var rig = game.player
+	check(stats.equip_weapon("mana_bow") and rig.weapon_is_bow and rig.weapon.get_parent() == rig.left, "The Mana Bow goes into the VR left hand")
+	check(rig.right_stub.visible, "The empty right hand is shown while it draws")
+	var goblin = game.spawn_enemy("goblin", Vector3.ZERO, false)
+	place_still(game, goblin, Vector3(0, 0, -4.0))
+	var bow_hand := Transform3D(Basis.IDENTITY, Vector3(0.0, 0.95, -0.45))
+	var string_rest: Vector3 = bow_hand * Vector3(0, 0.035, 0.2)
+	bow_tick(game, bow_hand, string_rest, 0.0)
+	bow_tick(game, bow_hand, string_rest, 1.0)
+	check(rig.bow_nocked, "Squeezing the trigger at the string takes hold of it")
+	for i in range(22):
+		bow_tick(game, bow_hand, string_rest + Vector3(0, 0, 0.6 * (i + 1) / 22.0), 1.0)
+	check(rig.bow_draw > 0.55 and game.arrows.is_empty(), "Pulling back 0.6 m draws the bow fully without shooting (draw %.2f m)" % rig.bow_draw)
+	bow_tick(game, bow_hand, string_rest + Vector3(0, 0, 0.6), 0.0)
+	check(game.arrows.size() == 1 and is_equal_approx(stats.mp, 18.0), "Letting go looses one mana arrow for 2 MP")
+	for i in range(20):
+		bow_tick(game, bow_hand, string_rest, 0.0)
+	# 9 x 1.2 (full draw) = 10.8 -> 11, or 16 on a crit.
+	check(40.0 - goblin.hp in [11.0, 16.0], "The arrow flies 4 m and hits the Goblin (dealt %d)" % (40.0 - goblin.hp))
+	check(game.arrows.is_empty(), "The arrow is used up by the hit")
+	var before: float = goblin.hp
+	draw_and_release(game, bow_hand, 0.08)
+	check(game.arrows.is_empty() and is_equal_approx(stats.mp, 18.0), "A short draw (under a quarter) shoots nothing and costs nothing")
+	stats.mp = 1.0
+	draw_and_release(game, bow_hand, 0.6)
+	check(game.arrows.is_empty() and is_equal_approx(stats.mp, 1.0) and goblin.hp == before, "Without 2 MP the bow does not shoot")
+	game.player.feed_simulated_pose(Transform3D(Basis.IDENTITY, Vector3(0, 1.7, 0)), bow_hand, Transform3D(Basis.IDENTITY, Vector3(0.3, 1.0, -0.2)), true, {"right_grip_value": 1.0})
+	game.player.advance(TICK, stats)
+	check(not rig.is_blocking, "The bow cannot block")
+	stats.reset()
+	check(rig.weapon.get_parent() == rig.right and not rig.right_stub.visible, "Swapping back to a dagger returns the weapon to the right hand")
+	game.queue_free()
+	await process_frame
+
+
+func test_desktop_bow() -> void:
+	var stats: Node = root.get_node("PlayerStats")
+	stats.reset()
+	var game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	game.set_physics_process(false)
+	await process_frame
+	game.set_menu("")
+	game.change_room("penalty")
+	stats.equip_weapon("mana_bow")
+	var goblin = game.spawn_enemy("goblin", Vector3.ZERO, false)
+	place_still(game, goblin, Vector3(0, 0, -3.0))
+	game.player.head.rotation.x = atan2(0.75 - 1.7, 3.0)  # aim at the Goblin's middle
+	game.handle_intent("attack")
+	game.player.charge = 1.0  # held for a second: a full draw
+	game.handle_intent("attack_release")
+	check(game.arrows.size() == 1 and is_equal_approx(stats.mp, 18.0), "Holding and releasing left click shoots a mana arrow for 2 MP")
+	for i in range(20):
+		game.update_arrows(TICK)
+	check(40.0 - goblin.hp in [11.0, 16.0], "The keyboard arrow hits what the crosshair is on (dealt %d)" % (40.0 - goblin.hp))
+	game.now += 1.0
+	game.handle_intent("attack")
+	game.player.charge = 0.1
+	game.handle_intent("attack_release")
+	check(game.arrows.is_empty() and is_equal_approx(stats.mp, 18.0), "A quick click does not draw the bow far enough to shoot")
+	stats.reset()
 	game.queue_free()
 	await process_frame

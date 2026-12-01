@@ -12,8 +12,21 @@ const Audio = preload("res://scripts/system_audio.gd")
 const DUNGEON_ENVIRONMENT = preload("res://assets/environment/black_hall.tres")
 const Rules = preload("res://scripts/models/combat_rules.gd")
 const Encounter = preload("res://scripts/models/encounter.gd")
+const Weapons = preload("res://scripts/weapons.gd")
+const ArmoryRack = preload("res://scripts/armory_rack.gd")
+const ManaArrow = preload("res://scripts/mana_arrow.gd")
+## Added to an enemy's body radius when checking whether a mana arrow hit it.
+const ARROW_RADIUS := 0.03
 const XR_PANEL_SIZE := Vector2(1.0, 0.5625)
 const XR_PANEL_DISTANCE := 0.75
+## GDD 2.1: a VR blade hits each target at most once every 0.25 s.
+const XR_HIT_COOLDOWN := 0.25
+## Half the blade's thickness plus a little forgiveness, added to the body capsule.
+const BLADE_MARGIN := 0.04
+## Steps between last tick's blade and this tick's, so fast swings cannot pass through a body.
+const XR_SWEEP_STEPS := 3
+## How close the player's blade must come to an enemy's weapon to block or parry it.
+const PARRY_CONTACT := 0.12
 var room: String = "hub"
 var player: CharacterBody3D
 var world: Node3D
@@ -43,7 +56,12 @@ var xr_pointer: MeshInstance3D
 var xr_pressed: bool = false
 var xr_previous_poke: bool = false
 var lunge_samples: Array = []
-var xr_hit_at: float = 0.0
+## Instance id -> time the blade may hit that enemy again.
+var next_hit_at: Dictionary = {}
+var armory_rack: Node3D
+## Mana arrows in flight, moved by update_arrows().
+var arrows: Array = []
+var bow_ready_at: float = 0.0
 var xr_error: String = ""
 var xr_scroll_at: float = 0.0
 var xr_wall_time: float = 0.0
@@ -61,9 +79,12 @@ func _ready() -> void:
 	preload("res://scripts/input_bindings.gd").install()
 	var args := OS.get_cmdline_user_args()
 	simulated_xr = "--simulate-xr" in args
-	var xr_requested := "--xr" in args or OS.get_name() == "Android"
+	var openxr := XRServer.find_interface("OpenXR")
+	# --xr from tools/run.ps1, the Quest itself, or any launch that already started OpenXR
+	# (for example Godot's --xr-mode on).
+	var xr_requested := "--xr" in args or OS.get_name() == "Android" or (openxr != null and openxr.is_initialized())
 	if xr_requested:
-		var interface := XRServer.find_interface("OpenXR")
+		var interface := openxr
 		xr_enabled = interface != null and (interface.is_initialized() or interface.initialize())
 		if xr_enabled:
 			get_viewport().use_xr = true
@@ -75,7 +96,10 @@ func _ready() -> void:
 	player = Rig.new()
 	player.xr = xr_enabled
 	add_child(player)
+	player.equip(PlayerStats.weapon())
+	PlayerStats.weapon_changed.connect(func(_id: String): player.equip(PlayerStats.weapon()))
 	player.intent.connect(handle_intent)
+	player.arrow_released.connect(fire_arrow)
 	player.recentered.connect(func(): gestures.clear_history(); lunge_samples.clear())
 	audio = Audio.new()
 	add_child(audio)
@@ -168,6 +192,7 @@ func apply_room_mood(kind: String) -> void:
 
 func change_room(kind: String) -> void:
 	clear_enemies()
+	arrows.clear()  # they belong to the room being replaced
 	if is_instance_valid(world):
 		remove_child(world)
 		world.queue_free()
@@ -202,6 +227,7 @@ func clear_enemies() -> void:
 			enemy.get_parent().remove_child(enemy)
 			enemy.queue_free()
 	enemies.clear()
+	next_hit_at.clear()
 	encounter.stop()
 	PlayerStats.set_awake_enemy_count(0)
 
@@ -215,6 +241,11 @@ func set_menu(id: String) -> void:
 		if menu_open:
 			xr_panel.global_transform = player.camera.global_transform
 			xr_panel.global_position = player.camera.to_global(Vector3(0, 0, -XR_PANEL_DISTANCE))
+		if is_instance_valid(armory_rack):
+			if id == "armory":
+				armory_rack.open(player.camera, player.xr_float("grip_value", false) > 0.6)
+			else:
+				armory_rack.close()
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if menu_open else Input.MOUSE_MODE_CAPTURED
 		if not menu_open:
@@ -262,7 +293,14 @@ func handle_intent(id: String) -> void:
 					# Light attack on a click, heavy when held 0.5 s and released (GDD 2.1).
 					if not workout.active and player.swing_time < 0.0: player.charge = 0.0
 				"attack_release":
-					if player.charge >= 0.0:
+					if player.charge >= 0.0 and player.weapon_is_bow:
+						# Mana Bow: holding drew the string; let go to shoot at the crosshair.
+						var fraction := minf(1.0, player.charge / Rules.BOW_DESKTOP_DRAW_TIME)
+						player.charge = -1.0
+						if fraction >= Rules.BOW_MIN_DRAW:
+							var forward: Vector3 = -player.camera.global_basis.z
+							fire_arrow(player.camera.global_position + forward * 0.6, forward, fraction)
+					elif player.charge >= 0.0:
 						var heavy: bool = player.charge >= Rules.HEAVY_HOLD
 						if player.start_swing(heavy): swing_hit = false
 				"block": record_defense_attempt()
@@ -274,6 +312,8 @@ func handle_ui(id: String, payload: Variant) -> void:
 	match id:
 		"close": set_menu("")
 		"stats": set_menu("stats")
+		"armory": set_menu("armory")
+		"equip": equip_weapon(payload)
 		"debug_page": set_menu("debug")
 		"workout": start_workout()
 		"abandon":
@@ -391,6 +431,7 @@ func _physics_process(delta: float) -> void:
 			set_menu("pause")
 		xr_was_tracked = player.valid_tracking
 		update_xr_ui()
+		update_armory_rack()
 	if not menu_open and not pending_return:
 		simulate(delta)
 	ui.update_view(delta)
@@ -413,6 +454,7 @@ func simulate(delta: float) -> void:
 	if room == "warren": encounter.advance(delta)
 	if pending_return: return
 	update_enemies(delta)
+	update_arrows(delta)
 	if xr_enabled:
 		update_xr_combat()
 	elif Rules.attack_active(player.swing_heavy, player.swing_time) and not swing_hit:
@@ -484,9 +526,11 @@ func resolve_attack(enemy: CharacterBody3D) -> void:
 		last_grade = grade
 	if perfect:
 		audio.play_cue("parry")
-		if xr_enabled: player.right.trigger_haptic_pulse("haptic", 0.0, 0.45, 0.08, 0.0)
+		if xr_enabled: player.buzz(player.right, 0.6, 0.08)
 	elif not dodged:
-		if blocked: PlayerStats.try_add_fatigue(10.0)
+		if blocked:
+			PlayerStats.try_add_fatigue(10.0)
+			if xr_enabled: player.buzz(player.right, 0.7, 0.1)
 		if room != "training":
 			PlayerStats.apply_incoming_damage(enemy.definition.damage * (0.2 if blocked else 1.0))
 			audio.play_cue("hit")
@@ -496,12 +540,13 @@ func desktop_hit() -> void:
 	var from: Vector3 = player.camera.global_position
 	var forward: Vector3 = -player.camera.global_basis.z
 	var swing := float(Rules.attack_profile(player.swing_heavy).swing)
-	var query := PhysicsRayQueryParameters3D.create(from, from + forward * 2.2, 3)
+	var reach: float = PlayerStats.weapon().desktop_reach  # 2.2 m for the daggers (GDD 2.1)
+	var query := PhysicsRayQueryParameters3D.create(from, from + forward * reach, 3)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty() and hit.collider in enemies:
 		hit_enemy(hit.collider, swing, hit.position)
 		return
-	# Forgiving aim: if the 2.2 m ray misses, take the nearest enemy whose body stands within
+	# Forgiving aim: if the ray misses, take the nearest enemy whose body stands within
 	# 0.45 m of the aim line (seen from above), so a short Kobold right in front still gets hit
 	# without aiming at its feet. Aiming over its head counts as a torso hit, not a head hit.
 	var flat := Vector2(forward.x, forward.z)
@@ -513,7 +558,7 @@ func desktop_hit() -> void:
 	for enemy in enemies:
 		var offset := Vector2(enemy.global_position.x - from.x, enemy.global_position.z - from.z)
 		var along := offset.dot(direction)
-		if along < 0.0 or along > 2.5 or along >= best_along:
+		if along < 0.0 or along > reach + 0.3 or along >= best_along:
 			continue
 		if (offset - direction * along).length() <= 0.45:
 			best = enemy
@@ -527,14 +572,16 @@ func desktop_hit() -> void:
 
 ## Rickey's damage (GDD 2.1): base x swing x Strength x zone x crit - armor. `point` is where
 ## the blow landed; its height on the body picks head, torso or limb.
-func hit_enemy(enemy: CharacterBody3D, multiplier: float, point: Vector3 = Vector3.INF) -> void:
+## `base` is the weapon's base damage; a mana arrow passes the bow's, otherwise the equipped
+## weapon's is used.
+func hit_enemy(enemy: CharacterBody3D, multiplier: float, point: Vector3 = Vector3.INF, base: float = -1.0) -> void:
 	if not is_instance_valid(enemy) or enemy.state == "dying":
 		return
 	if not point.is_finite():
 		point = enemy.global_position + Vector3(0, enemy.body_height * 0.6, 0)
 	var zone := Rules.zone_for_height(point.y - enemy.global_position.y, enemy.body_height)
 	var crit := rng.randf() < PlayerStats.crit_chance()
-	var raw := float(Rules.damage(Rules.RUSTY_DAGGER, multiplier, PlayerStats.damage_multiplier(), zone, crit, 0.0))
+	var raw := float(Rules.damage(base if base >= 0.0 else PlayerStats.weapon().base_damage, multiplier, PlayerStats.damage_multiplier(), zone, crit, 0.0))
 	var result: Dictionary = enemy.receive_hit(raw, now)
 	audio.play_cue("hit", point)
 	spark(point, crit)
@@ -605,9 +652,95 @@ func spawn_from_dark(enemy_type: String, slot: int) -> void:
 	var enemy := spawn_enemy(enemy_type, Vector3(lanes[slot % lanes.size()] + rng.randf_range(-0.8, 0.8), 0.0, -9.0), false)
 	enemy.ready_at = now + 1.5
 
+## Looses a mana arrow from the Mana Bow if there is enough MP. Its tip starts at `origin`;
+## `fraction` is how far the string was drawn (0 to 1), which sets speed and damage.
+func fire_arrow(origin: Vector3, direction: Vector3, fraction: float) -> bool:
+	var bow: Resource = PlayerStats.weapon()
+	if not Weapons.is_bow(bow) or menu_open or PlayerStats.dead or now < bow_ready_at or not is_instance_valid(world):
+		return false
+	if not PlayerStats.try_spend_mp(bow.mana_cost):
+		ui.notify("Not enough MP for a mana arrow (%d MP)." % int(bow.mana_cost))
+		if xr_enabled: player.buzz(player.left, 0.15, 0.05)
+		return false
+	bow_ready_at = now + Rules.BOW_COOLDOWN
+	var arrow := ManaArrow.new()
+	world.add_child(arrow)
+	arrow.launch(origin, direction, Rules.arrow_speed(bow.arrow_speed, fraction), Rules.bow_draw(fraction), bow.base_damage)
+	arrows.append(arrow)
+	audio.play_cue("shoot", origin)
+	return true
+
+## Moves every mana arrow, then checks this tick's path against enemy bodies and the room
+## (walls and floor); the nearest thing along the path takes the hit.
+func update_arrows(delta: float) -> void:
+	var space := get_world_3d().direct_space_state
+	for arrow in arrows.duplicate():
+		if not is_instance_valid(arrow):
+			arrows.erase(arrow)
+			continue
+		var from: Vector3 = arrow.global_position
+		var to: Vector3 = from + arrow.velocity * delta
+		var path := maxf(from.distance_to(to), 0.00001)
+		var best_enemy: CharacterBody3D = null
+		var best_point := Vector3.INF
+		var best_t := INF
+		for enemy in enemies:
+			if not is_instance_valid(enemy) or enemy.state == "dying":
+				continue
+			var capsule: Array = enemy.hit_capsule()
+			var pair := Geometry3D.get_closest_points_between_segments(from, to, capsule[0], capsule[1])
+			if pair[0].distance_to(pair[1]) <= float(capsule[2]) + ARROW_RADIUS:
+				var t := from.distance_to(pair[0]) / path
+				if t < best_t:
+					best_t = t
+					best_enemy = enemy
+					best_point = pair[0]
+		var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1))
+		var wall_t := from.distance_to(wall.position) / path if not wall.is_empty() else INF
+		if best_enemy != null and best_t <= wall_t:
+			hit_enemy(best_enemy, arrow.multiplier, best_point, arrow.base_damage)
+			if xr_enabled: player.buzz(player.right, 0.2, 0.03)
+			remove_arrow(arrow)
+		elif not wall.is_empty():
+			spark(wall.position, false)
+			remove_arrow(arrow)
+		else:
+			arrow.advance_to(to, delta)
+			if arrow.age >= Rules.ARROW_LIFETIME:
+				remove_arrow(arrow)
+
+func remove_arrow(arrow: Node3D) -> void:
+	arrows.erase(arrow)
+	arrow.queue_free()
+
+## Equips a weapon from the Armory page (mouse, ray or poke).
+func equip_weapon(id: String) -> bool:
+	if not PlayerStats.equip_weapon(id):
+		if xr_enabled: player.buzz(player.right, 0.2, 0.04)
+		return false
+	audio.play_cue("good")
+	if xr_enabled: player.buzz(player.right, 0.45, 0.06)
+	return true
+
+## While the Armory is open in VR, squeezing the right grip on a hilt takes that weapon.
+func update_armory_rack() -> void:
+	if not is_instance_valid(armory_rack) or not armory_rack.visible or not menu_open or ui.page != "armory" or not player.valid_tracking:
+		return
+	var picked: String = armory_rack.update_hand(player.right.global_position, player.xr_float("grip_value", false) > 0.6)
+	if picked.is_empty():
+		return
+	if equip_weapon(picked):
+		if player.weapon_is_bow:
+			ui.notify("Mana Bow in your left hand. Right trigger on the string, pull back and let go.")
+		else:
+			ui.notify("%s in hand. Hold right grip and swing." % PlayerStats.weapon().display_name)
+		set_menu("")
+
 func finish_warren() -> void:
+	var weapons_before: int = PlayerStats.owned_weapons.size()
 	Progress.register_gate_clear("warren")  # placeholder for gate.gd until Samaii's gates land
-	ui.notify("GATE CLEARED  /  THE EXIT PORTAL IS OPEN")
+	var new_weapons: bool = PlayerStats.owned_weapons.size() > weapons_before
+	ui.notify("GATE CLEARED  /  THE EXIT PORTAL IS OPEN" + ("  /  NEW WEAPONS IN THE ARMORY" if new_weapons else ""))
 	audio.play_cue("reward")
 	if is_instance_valid(world) and world.has_method("open_exit"):
 		var exit_area: Area3D = world.open_exit()
@@ -618,24 +751,50 @@ func _on_hub_portal_entered(body: Node3D) -> void:
 	if body == player and room == "hub" and Progress.portals_open and not menu_open:
 		call_deferred("change_room", "warren")
 
+## True when the player's weapon (guard to tip) touches the enemy's weapon (butt to tip).
 func xr_blade_contact(enemy: CharacterBody3D) -> bool:
-	var point := Geometry3D.get_closest_point_to_segment(enemy.blade_tip(), player.weapon.global_position, player.blade_position)
-	return point.distance_to(enemy.blade_tip()) < 0.22
+	var pair := Geometry3D.get_closest_points_between_segments(player.weapon.global_position, player.blade_position, enemy.blade_base(), enemy.blade_tip())
+	return pair[0].distance_to(pair[1]) < PARRY_CONTACT
 
+## Where the blade touched the enemy's body this tick, or Vector3.INF. The blade is swept from
+## last tick's position to this tick's and tested against the body capsule.
+func blade_body_contact(enemy: CharacterBody3D) -> Vector3:
+	var capsule: Array = enemy.hit_capsule()
+	var reach: float = float(capsule[2]) + BLADE_MARGIN
+	for i in range(XR_SWEEP_STEPS + 1):
+		var t := float(i) / XR_SWEEP_STEPS
+		var base: Vector3 = player.previous_blade_base.lerp(player.blade_base, t)
+		var tip: Vector3 = player.previous_blade_tip.lerp(player.blade_position, t)
+		var pair := Geometry3D.get_closest_points_between_segments(base, tip, capsule[0], capsule[1])
+		if pair[0].distance_to(pair[1]) <= reach:
+			return pair[0]
+	return Vector3.INF
+
+## VR sword combat (GDD 2.1): hold right grip and swing. A touch counts once the blade moved
+## 0.3 m in 0.25 s, at most once per target every 0.25 s; faster blades hit harder. Touching an
+## enemy's weapon during its wind-up records a defence, and a 2 m/s touch in the window parries.
 func update_xr_combat() -> void:
 	if not player.valid_tracking:
 		lunge_samples.clear()
 		return
+	var armed: bool = player.xr_grip and player.blade_world_valid and player.swing_armed()
 	for enemy in enemies.duplicate():
+		if player.weapon_is_bow:
+			break  # the bow cannot hit, block or parry up close; its arrows do the work
+		if not is_instance_valid(enemy) or enemy.state == "dying":
+			continue
 		if enemy.state == "windup" and xr_blade_contact(enemy):
 			enemy.attempts.append(now)
 			if player.xr_grip and player.right_speed >= 2.0 and now >= enemy.impact_at - PlayerStats.parry_window(Progress.is_mastered(enemy.definition.id)) and now <= enemy.impact_at:
 				enemy.parried = true
-		if room in ["penalty", "warren"] and player.xr_grip and player.right_speed > 1.5 and now >= xr_hit_at:
-			var closest := Geometry3D.get_closest_point_to_segment(enemy.global_position + Vector3(0, 1, 0), player.weapon.global_position, player.blade_position)
-			if closest.distance_to(enemy.global_position + Vector3(0, 1, 0)) < 0.5:
-				xr_hit_at = now + 0.25
-				hit_enemy(enemy, Rules.vr_swing(player.right_speed), closest)
+		var key: int = enemy.get_instance_id()
+		if armed and now >= float(next_hit_at.get(key, -1.0)):
+			var contact := blade_body_contact(enemy)
+			if contact.is_finite():
+				next_hit_at[key] = now + XR_HIT_COOLDOWN
+				var swing := Rules.vr_swing(player.right_speed)
+				hit_enemy(enemy, swing, contact)
+				player.buzz(player.right, clampf(0.3 + 0.45 * swing, 0.3, 0.85), 0.06)
 	lunge_samples.append({"time": now, "position": player.camera.position})
 	while not lunge_samples.is_empty() and now - float(lunge_samples[0].time) > 0.2:
 		lunge_samples.pop_front()
@@ -678,6 +837,9 @@ func debug_command(command: String) -> void:
 			Progress.changed.emit()
 		"warren", "nest": Progress.register_gate_clear(command)
 		"shadow": Progress.register_stored_shadow_type("spitter")
+		"weapons":
+			for weapon_id: String in Weapons.IDS: PlayerStats.add_weapon(weapon_id)
+			ui.notify("All weapons unlocked. Strength requirements still apply.")
 		"penalty":
 			workout.active = false
 			Progress.workout_state = "penalty"
@@ -733,6 +895,10 @@ func setup_xr_ui() -> void:
 	xr_panel.material_override = material
 	add_child(xr_panel)
 	xr_pointer = World.box(self, Vector3.ZERO, Vector3(0.012, 0.012, 0.012), World.GOLD)
+	armory_rack = ArmoryRack.new()
+	add_child(armory_rack)
+	armory_rack.hovered_slot.connect(func(_id: String): player.buzz(player.right, 0.12, 0.03))
+	PlayerStats.changed.connect(func(): if armory_rack.visible: armory_rack.refresh())
 
 func update_xr_ui() -> void:
 	xr_pointer.visible = menu_open

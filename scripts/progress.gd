@@ -2,6 +2,7 @@ extends Node
 ## Shared progress, deliberately independent of production gate/extraction scenes.
 signal changed
 signal reward(message: String)
+const Weapons = preload("res://scripts/weapons.gd")
 var workout_state: String = "available"
 var portals_open: bool = false
 var cleared_gates: Array[String] = []
@@ -68,6 +69,13 @@ func register_gate_clear(gate_id: String) -> void:
 		if enemy_type not in unlocked_types:
 			unlocked_types.append(enemy_type)
 	stats_service.set_rank("C" if "nest" in cleared_gates else "D")
+	if gate_id == "warren":
+		var granted: Array[String] = []
+		for weapon_id: String in Weapons.WARREN_REWARDS:
+			if stats_service.add_weapon(weapon_id):
+				granted.append(Weapons.find(weapon_id).display_name.to_upper())
+		if not granted.is_empty():
+			reward.emit("NEW WEAPONS  /  %s  /  OPEN THE ARMORY" % "  &  ".join(granted))
 	changed.emit()
 
 func register_stored_shadow_type(enemy_type: String) -> void:

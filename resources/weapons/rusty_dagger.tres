@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon_definition.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/rusty_dagger/rusty_dagger.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "rusty_dagger"
+display_name = "Rusty Dagger"
+base_damage = 10.0
+strength_required = 0
+desktop_reach = 2.2
+unlock_hint = ""
+description = "Short and quick. Every hunter starts here."
+scene = ExtResource("2")
+vr_grip_rotation_degrees = Vector3(0, 0, 0)
+desktop_position = Vector3(0.33, -0.28, -0.5)
+desktop_rotation_degrees = Vector3(0, 0, 0)

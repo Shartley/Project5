@@ -18,6 +18,24 @@ A free-roam look at the Goblin Warren's Black Hall: goblins, the gate portal and
 2. Press **Run Current Scene** (the clapperboard ▶ at the top right), or **Cmd+R** on a Mac (**F6** on Windows).
 3. **WASD** to move, **mouse** to look, **Shift** to walk faster, **Esc** to free the mouse.
 
+## In a Meta Quest, from Windows (Quest Link)
+
+The fastest way to play in the headset: the game runs on the PC and streams to the Quest.
+
+1. Install the **Meta Quest Link** app on the PC, connect the Quest with a Link cable or **Air Link**, and turn on Link in the headset. Meta Quest Link must be the active OpenXR runtime (Quest Link app: **Settings → General → OpenXR Runtime**).
+2. From the repository folder, run `powershell -NoProfile -ExecutionPolicy Bypass -File tools/run.ps1 -Mode XR`.
+3. In the headset: **Menu** pauses, **X** opens Status. Pick **Armory**, reach down to the weapon shelf and squeeze the **right grip** on a hilt to take a sword. Then **Training** (from the pause menu) gives you a Goblin to swing at.
+
+Quick checklist before calling a weapon "done" in VR:
+
+- The sword points where the controller points, with the hilt in your palm. If you want it angled differently, change `vr_grip_rotation_degrees` in `resources/weapons/<weapon>.tres` (for example `Vector3(-20, 0, 0)` tilts the blade down 20°).
+- The Mana Bow sits in your left hand. Put your right hand on the string, squeeze the trigger, pull back and let go: an arrow flies along the line from your hand through the bow and costs 2 MP.
+- A fast swing shows a damage number and buzzes the controller; waving slowly does nothing.
+- Holding the blade in a Goblin's swing blocks it; a sharp strike on its club just before impact shows **[Perfect.]**.
+- Below 30% HP the edge of your view glows red.
+
+If OpenXR cannot start, the game says so and falls back to keyboard and mouse.
+
 ## In a Meta Quest, from a Mac
 
 Quest Link does not exist on a Mac, so the game is installed onto the headset as an app.

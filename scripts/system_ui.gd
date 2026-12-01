@@ -1,5 +1,6 @@
 extends Control
 signal action(id: String, payload: Variant)
+const Weapons = preload("res://scripts/weapons.gd")
 const NAVY := Color("0b1a2e")
 const BLUE := Color("3fb8ff")
 const GOLD := Color("ffc94a")
@@ -19,6 +20,8 @@ var body: VBoxContainer
 var page_title: Label
 var stat_labels: Dictionary = {}
 var stat_buttons: Dictionary = {}
+## Weapon id -> its Equip button on the Armory page.
+var armory_buttons: Dictionary = {}
 var points_label: Label
 var low_hp: Panel
 var toast_left: float = 0.0
@@ -146,6 +149,8 @@ func _ready() -> void:
 	scroll.add_child(body)
 	overlay.hide()
 	PlayerStats.changed.connect(refresh_stats)
+	# Rebuild the Armory after the press that changed the weapon has finished.
+	PlayerStats.weapon_changed.connect(func(_id: String): if page == "armory": call_deferred("show_page", "armory"))
 	refresh_stats()
 
 static func style(color: Color, radius: int = 6) -> StyleBoxFlat:
@@ -204,6 +209,7 @@ func show_page(id: String) -> void:
 		child.queue_free()
 	stat_labels.clear()
 	stat_buttons.clear()
+	armory_buttons.clear()
 	points_label = null
 	match id:
 		"welcome", "pause":
@@ -225,9 +231,10 @@ func show_page(id: String) -> void:
 			elif game.room == "warren":
 				button(body, "Leave the Goblin Warren", func(): action.emit("hub", null))
 			button(body, "Status & potions", func(): action.emit("stats", null))
+			button(body, "Armory / choose a weapon", func(): action.emit("armory", null))
 			if OS.is_debug_build():
 				button(body, "Test controls / F1", func(): action.emit("debug_page", null))
-			paragraph("Left stick move / click sprint / right stick snap turn\nX status / Menu pause / A start workout\nGrip dagger to block or parry / left grip + lunge to dash\nMenus: right ray + trigger, or poke / right stick scroll" if game.xr_enabled else "WASD move  /  mouse look  /  Shift sprint\nE interact  /  Tab status  /  Esc pause\nLeft click attack  /  Right click block & parry  /  Space dash", Color("8fa9bd"))
+			paragraph("Left stick move / click sprint / right stick snap turn\nX status / Menu pause / A start workout\nHold right grip and swing to attack / hold the blade in the attack's path to block\nLeft grip + lunge to dash / Menus: right ray + trigger, or poke" if game.xr_enabled else "WASD move  /  mouse look  /  Shift sprint\nE interact  /  Tab status  /  Esc pause\nLeft click attack  /  Right click block & parry  /  Space dash", Color("8fa9bd"))
 		"stats":
 			page_title.text = "SYSTEM / STATUS"
 			points_label = text(body, "", 20, GOLD)
@@ -249,7 +256,36 @@ func show_page(id: String) -> void:
 			for kind in ["health", "mana", "tonic"]:
 				var potion_button := button(potion_row, ("Hold " if game.xr_enabled else "Use ") + kind.capitalize(), func(): action.emit("potion", kind))
 				potion_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button(body, "Armory  /  %s equipped" % PlayerStats.weapon().display_name, func(): action.emit("armory", null))
 			refresh_stats()
+		"armory":
+			page_title.text = "SYSTEM / ARMORY"
+			paragraph("Equipped: %s   /   Strength %d" % [PlayerStats.weapon().display_name, PlayerStats.stats.Strength], GOLD)
+			for definition: Resource in Weapons.all():
+				var weapon_id: String = definition.id
+				var owned: bool = PlayerStats.owns_weapon(weapon_id)
+				var row := HBoxContainer.new()
+				row.add_theme_constant_override("separation", 12)
+				body.add_child(row)
+				var needs := ("Strength %d" % definition.strength_required) if definition.strength_required > 0 else "no Strength needed"
+				var details := "Base %d   /   %d cm blade   /   %s" % [int(definition.base_damage), roundi(Weapons.blade_length(weapon_id) * 100.0), needs]
+				var info := text(row, "%s\n%s\n%s" % [definition.display_name, details, definition.description if owned else "Locked: " + definition.unlock_hint], 16, WHITE if owned else Color("8fa9bd"))
+				info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				var reason: String = PlayerStats.equip_block_reason(weapon_id)
+				var equipped: bool = weapon_id == PlayerStats.equipped_weapon
+				var title := "Equipped" if equipped else ("Equip" if reason.is_empty() else ("Locked" if not owned else "Needs STR %d" % definition.strength_required))
+				var equip_button := button(row, title, func(): action.emit("equip", weapon_id))
+				equip_button.custom_minimum_size.x = 150
+				equip_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				equip_button.disabled = equipped or not reason.is_empty()
+				armory_buttons[weapon_id] = equip_button
+			if game.xr_enabled:
+				paragraph("Or reach down to the weapon shelf below this window and squeeze right grip on a hilt.", BLUE)
+				paragraph("Hold right grip and swing. Faster swings hit harder, and a longer blade reaches further.", Color("8fa9bd"))
+			else:
+				paragraph("Left click to attack. Swords reach further than daggers.", Color("8fa9bd"))
+			button(body, "Status & potions", func(): action.emit("stats", null))
 		"training":
 			page_title.text = "SYSTEM / TRAINING"
 			paragraph("Select one or two opponents. Seven Perfect parries in ten attacks at full speed against one type earns mastery.")
@@ -271,7 +307,7 @@ func show_page(id: String) -> void:
 		"debug":
 			page_title.text = "SYSTEM / TEST CONTROLS"
 			paragraph("These controls change this session. Reset restores all starting values and rewards.", GOLD)
-			var commands := {"xp": "+200 XP", "points": "+5 stat points", "damage": "Take 25 damage", "low_hp": "Level 5 / low HP scenario", "mp": "Empty MP", "fatigue": "Fatigue 100 / lock sprint and dash", "rest": "Advance resource recovery 5 seconds", "potions": "Refill potion inventory", "awake": "Toggle awake-enemy test override", "portals": "Open portals (skip the workout)", "warren": "Simulate Warren clear", "nest": "Simulate Nest clear", "shadow": "Simulate stored Spitter shadow", "penalty": "Enter Penalty Zone", "advance_penalty": "Advance Penalty clock 30 seconds", "mastery": "Set up 6 Perfect / 3 late round", "simulate_squat": "Replay XR squat sample", "simulate_punch": "Replay XR punch sample", "reset": "Reset entire session"}
+			var commands := {"xp": "+200 XP", "points": "+5 stat points", "damage": "Take 25 damage", "low_hp": "Level 5 / low HP scenario", "mp": "Empty MP", "fatigue": "Fatigue 100 / lock sprint and dash", "rest": "Advance resource recovery 5 seconds", "potions": "Refill potion inventory", "awake": "Toggle awake-enemy test override", "portals": "Open portals (skip the workout)", "warren": "Simulate Warren clear", "nest": "Simulate Nest clear", "shadow": "Simulate stored Spitter shadow", "weapons": "Unlock all weapons", "penalty": "Enter Penalty Zone", "advance_penalty": "Advance Penalty clock 30 seconds", "mastery": "Set up 6 Perfect / 3 late round", "simulate_squat": "Replay XR squat sample", "simulate_punch": "Replay XR punch sample", "reset": "Reset entire session"}
 			for command: String in commands:
 				button(body, commands[command], func(): action.emit("debug", command))
 

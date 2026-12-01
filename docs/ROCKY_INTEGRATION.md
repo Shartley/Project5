@@ -33,6 +33,19 @@ Derived getters: `max_hp()`, `max_mp()`, `damage_multiplier()`, `dash_cooldown()
 - Signals: `changed` and `reward(message)`. `reset()` clears progress only; the explicit new-session action also calls `PlayerStats.reset()` and stops transient models.
 - Stable enemy IDs: `kobold`, `goblin`, `chieftain`, `lizardman`, `spitter`, `kasaka`, `centipede`. Resource values are in `resources/enemies/`. Centipedes cannot be extracted or normally selected for training.
 
+## Weapons
+
+Weapon numbers live in `resources/weapons/<id>.tres` (`scripts/weapon_definition.gd`); `scripts/weapons.gd` lists them in Armory order (`IDS`, `STARTING`, `WARREN_REWARDS`, `find(id)`, `blade(id)`). IDs: `rusty_dagger`, `iron_shortsword`, `steel_dagger`, `knight_longsword`. Every weapon scene has its origin at the grip centre, the blade along −Z, and `BladeBase`/`Tip` markers that define the blade for VR hits, blocks and parries.
+
+| Call | Contract |
+| --- | --- |
+| `PlayerStats.weapon() -> WeaponDefinition` | The equipped weapon; `hit_enemy` uses its `base_damage`, `desktop_hit` its `desktop_reach` |
+| `PlayerStats.add_weapon(id) -> bool` | Adds to the inventory once; false if unknown or owned |
+| `PlayerStats.equip_block_reason(id) -> String` | `""` when allowed, else `Locked: …` or `Requires Strength N.` |
+| `PlayerStats.equip_weapon(id) -> bool` | Equips if owned and Strength allows; emits `weapon_changed(id)` and `notice` |
+
+`Progress.register_gate_clear("warren")` grants `WARREN_REWARDS` on the first clear (the Chieftain's Steel Dagger, GDD 2.3, plus the Knight's Longsword). `PlayerStats.reset()` restores the starting weapons. When Samaii's `gate.gd` takes over gate clears, keep calling `register_gate_clear` so the drop stays in one place.
+
 ## Input, combat, and scene adapters
 
 `main.gd` keeps one rig and HUD while replacing `Content`. `change_room` clears transient enemies, awake counts, and gesture history without resetting stats/progress. A production scene manager can call the same models and autoloads while replacing these three test rooms.
@@ -51,6 +64,8 @@ Health potion overlap is rejected; full heal means HP only; increasing HP/MP max
 - The prototype dagger supports light attacks and defense. It does not reproduce Rickey's full heavy attack, hit-zone, crit, projectile, ragdoll, or production AI system. Bosses in training use their data-driven wind-up/damage values with simple melee stand-ins.
 - Portals display unlock state but do not load full gates. No extraction, saved games, production models, or passthrough is included.
 - Quest code includes core OpenXR bindings, tracked rig, wrist/world UI, ray/poke input, scroll, squat/punch detector, bottle consumption, defense, dash, and an Android preset. Hardware rendering, controller feel, deployment, and 72 FPS acceptance are pending.
+- VR sword combat (`main.gd:update_xr_combat`): the rig tracks the blade tip in tracking space, so walking and snap turns add no speed. `swing_armed()` is true after 0.3 m in 0.25 s. `blade_body_contact` sweeps last tick's blade to this tick's against `enemy.hit_capsule()`. Each enemy can be hit once per 0.25 s (`next_hit_at`). Swing = `Rules.vr_swing(tip speed)`. Blocks and parries test the blade against `enemy.blade_base()`→`blade_tip()`, which ride on the model's `hand.R` bone (offsets measured from the Goblin club and Kobold spear), so they follow the animated weapon. Haptics go through `PlayerRig.buzz(hand, amplitude, seconds)`.
+- The VR hub allows stick movement while `PlayerRig.passthrough_active` is false. Samaii's passthrough should set it to true, which restores the GDD's real-room rule (no stick movement).
 - The SimulatedXR launcher uses the desktop view and F1 gesture replays. Automated tests additionally exercise the real XR rig adapter using injected poses, including tracking loss and bottle intent routing.
 - Run `tools/run.ps1 -Mode Tests` for deterministic checks and `-Mode VisualTests` for a rendered/input pass. The launcher checks GDScript errors as well as exit status. See README for the process-scoped PowerShell invocation.
 - Android export is currently blocked by missing Android templates, SDK, and OpenJDK on the test host. No headset was connected for acceptance. `QuestCheck` reports the prerequisites; `QuestExport` builds once they are configured.

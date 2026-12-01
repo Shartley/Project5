@@ -29,6 +29,7 @@ func run() -> void:
 	session_progress = root.get_node("Progress")
 	test_stats()
 	test_progress()
+	test_weapon_inventory()
 	test_workout()
 	test_gestures()
 	test_penalty()
@@ -143,6 +144,26 @@ func test_stats() -> void:
 	check(stats.healing_left == 0, "Death cancels healing")
 	stats.free()
 
+func test_weapon_inventory() -> void:
+	var stats := Stats.new()
+	var changes: Array[String] = []
+	stats.weapon_changed.connect(func(id: String): changes.append(id))
+	check(stats.owned_weapons == ["rusty_dagger", "iron_shortsword"] and stats.equipped_weapon == "rusty_dagger", "Start with the Rusty Dagger equipped and the Iron Shortsword owned")
+	check(stats.weapon().id == "rusty_dagger" and stats.weapon().base_damage == 10.0, "Equipped weapon definition")
+	check(stats.equip_weapon("iron_shortsword") and changes == ["iron_shortsword"], "Starting sword equips and announces the change")
+	check(stats.equip_weapon("iron_shortsword") and changes.size() == 1, "Re-equipping the same weapon is a no-op")
+	check(not stats.equip_weapon("steel_dagger") and stats.equip_block_reason("steel_dagger").begins_with("Locked"), "Unowned weapon is locked")
+	check(stats.add_weapon("steel_dagger") and not stats.add_weapon("steel_dagger"), "Weapons are added once")
+	check(not stats.equip_weapon("steel_dagger") and stats.equip_block_reason("steel_dagger") == "Requires Strength 12.", "Steel Dagger needs Strength 12")
+	stats.grant_points(2)
+	stats.spend_point("Strength")
+	stats.spend_point("Strength")
+	check(stats.equip_weapon("steel_dagger") and stats.equipped_weapon == "steel_dagger", "Strength 12 equips the Steel Dagger")
+	check(not stats.add_weapon("excalibur") and stats.equip_block_reason("excalibur") == "Unknown weapon.", "Unknown weapons are rejected")
+	stats.reset()
+	check(stats.owned_weapons == ["rusty_dagger", "iron_shortsword"] and stats.equipped_weapon == "rusty_dagger" and changes[-1] == "rusty_dagger", "Reset restores the starting weapons")
+	stats.free()
+
 func test_progress() -> void:
 	var stats := Stats.new()
 	var progress := ProgressModel.new()
@@ -155,9 +176,13 @@ func test_progress() -> void:
 	check(progress.complete_workout() and progress.portals_open, "Workout opens portals")
 	check(stats.points == 3 and stats.hp == 100 and stats.mp == 0, "Workout rewards HP and 3 points")
 	check(not progress.complete_workout() and not progress.start_workout() and stats.points == 3, "Workout reward once per session")
+	var rewards: Array[String] = []
+	progress.reward.connect(func(message: String): rewards.append(message))
 	progress.register_gate_clear("warren")
 	progress.register_gate_clear("warren")
 	check(progress.unlocked_types.size() == 3 and stats.rank == "D", "Warren unlock is idempotent")
+	check(stats.owns_weapon("steel_dagger") and stats.owns_weapon("knight_longsword"), "First Warren clear grants the Steel Dagger and Knight's Longsword")
+	check(rewards.size() == 1 and "STEEL DAGGER" in rewards[0], "Weapon reward announced once")
 	progress.register_stored_shadow_type("spitter")
 	check("spitter" in progress.unlocked_types, "Stored shadows join training catalog")
 	progress.register_stored_shadow_type("centipede")
@@ -319,8 +344,12 @@ func test_xr_adapter() -> void:
 	check(intents[-1] == "stats", "X button routes to status intent")
 	rig.feed_simulated_pose(head_pose, left_pose, right_pose, true, {"move": Vector2(0, 1)})
 	rig.in_hub = true
+	rig.passthrough_active = true
 	rig.update_xr(0.1, stats)
-	check(rig.movement_input == Vector2.ZERO, "Hub disables stick movement")
+	check(rig.movement_input == Vector2.ZERO, "Passthrough hub (your real room) disables stick movement")
+	rig.passthrough_active = false
+	rig.update_xr(0.1, stats)
+	check(rig.movement_input == Vector2(0, -1), "Virtual hub allows stick movement until passthrough exists")
 	rig.in_hub = false
 	rig.update_xr(0.1, stats)
 	check(rig.movement_input == Vector2(0, -1), "OpenXR forward maps to negative Z")
@@ -415,6 +444,33 @@ func test_xr_ui() -> void:
 	check(session_stats.stats.Strength == strength_before + 1, "XR ray/trigger clicks shared stat button")
 	game.set_menu("")
 	check(not game.xr_panel.visible, "World menu hides on close")
+	# The Armory: four rows, locked weapons disabled, and the VR shelf takes a weapon on a grip squeeze.
+	session_stats.reset()
+	game.set_menu("armory")
+	await process_frame
+	check(game.ui.armory_buttons.size() == 4 and game.ui.armory_buttons.rusty_dagger.disabled and not game.ui.armory_buttons.iron_shortsword.disabled and game.ui.armory_buttons.knight_longsword.disabled, "Armory lists every weapon; equipped and locked ones are disabled")
+	check(game.armory_rack.visible, "VR weapon shelf appears with the Armory page")
+	var shelf_hand := Transform3D(Basis.IDENTITY, game.armory_rack.hilt_position("knight_longsword"))
+	for grip in [0.0, 1.0, 0.0]:
+		rig.feed_simulated_pose(head_pose, hand_pose, shelf_hand, true, {"right_grip_value": grip})
+		rig.update_xr(0.1, session_stats)
+		game.update_armory_rack()
+	check(session_stats.equipped_weapon == "rusty_dagger" and game.menu_open, "Squeezing a locked weapon on the shelf does not take it")
+	shelf_hand.origin = game.armory_rack.hilt_position("iron_shortsword")
+	for grip in [0.0, 1.0]:
+		rig.feed_simulated_pose(head_pose, hand_pose, shelf_hand, true, {"right_grip_value": grip})
+		rig.update_xr(0.1, session_stats)
+		game.update_armory_rack()
+	check(session_stats.equipped_weapon == "iron_shortsword" and rig.weapon_definition.id == "iron_shortsword", "Squeezing the shortsword's hilt puts it in the right hand")
+	check(not game.menu_open and not game.armory_rack.visible, "Taking a weapon closes the Armory")
+	game.set_menu("armory")
+	shelf_hand.origin = game.armory_rack.hilt_position("rusty_dagger")
+	rig.feed_simulated_pose(head_pose, hand_pose, shelf_hand, true, {"right_grip_value": 1.0})
+	rig.update_xr(0.1, session_stats)
+	game.update_armory_rack()
+	check(session_stats.equipped_weapon == "iron_shortsword", "A grip already held when the shelf opens does not take a weapon")
+	game.set_menu("")
+	session_stats.reset()
 	game.queue_free()
 	await process_frame
 	xr_ui_completed = true

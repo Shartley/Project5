@@ -4,6 +4,8 @@ signal changed
 signal leveled_up(level: int)
 signal died
 signal notice(message: String)
+signal weapon_changed(id: String)
+const Weapons = preload("res://scripts/weapons.gd")
 
 const STAT_NAMES := ["Strength", "Vitality", "Agility", "Perception", "Intelligence"]
 const POTION_CAPS := {"health": 5, "mana": 3, "tonic": 3}
@@ -23,6 +25,8 @@ var sprinting: bool = false
 var awake_enemies: int = 0
 var rest_time: float = 0.0
 var healing_left: float = 0.0
+var owned_weapons: Array[String] = []
+var equipped_weapon: String = Weapons.DEFAULT
 
 func _init() -> void:
 	reset()
@@ -44,7 +48,10 @@ func reset() -> void:
 	awake_enemies = 0
 	rest_time = 0.0
 	healing_left = 0.0
+	owned_weapons.assign(Weapons.STARTING)
+	equipped_weapon = Weapons.DEFAULT
 	changed.emit()
+	weapon_changed.emit(equipped_weapon)
 
 func bonus(stat: String) -> int:
 	return maxi(0, int(stats.get(stat, 10)) - 10)
@@ -192,6 +199,45 @@ func use_potion(kind: String) -> bool:
 			exhausted = false
 	notice.emit("%s used." % kind.capitalize())
 	changed.emit()
+	return true
+
+## The equipped weapon's definition (base damage, reach, model).
+func weapon() -> Resource:
+	return Weapons.find(equipped_weapon)
+
+func owns_weapon(id: String) -> bool:
+	return id in owned_weapons
+
+## Adds a weapon to the inventory. Returns false if it is unknown or already owned.
+func add_weapon(id: String) -> bool:
+	if Weapons.find(id) == null or id in owned_weapons:
+		return false
+	owned_weapons.append(id)
+	changed.emit()
+	return true
+
+## Why the weapon cannot be equipped right now, or "" if it can.
+func equip_block_reason(id: String) -> String:
+	var definition := Weapons.find(id)
+	if definition == null:
+		return "Unknown weapon."
+	if id not in owned_weapons:
+		return "Locked: " + definition.unlock_hint
+	if int(stats.Strength) < definition.strength_required:
+		return "Requires Strength %d." % definition.strength_required
+	return ""
+
+func equip_weapon(id: String) -> bool:
+	var reason := equip_block_reason(id)
+	if not reason.is_empty():
+		notice.emit(reason)
+		return false
+	if id == equipped_weapon:
+		return true
+	equipped_weapon = id
+	notice.emit("%s equipped." % Weapons.find(id).display_name)
+	changed.emit()
+	weapon_changed.emit(id)
 	return true
 
 func advance(delta: float) -> void:

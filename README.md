@@ -1,6 +1,6 @@
 # Project5
 
-Godot **4.7.2** project using the **Compatibility** renderer. Rocky's desktop slice is playable: Player Stats, workout, Penalty Zone, and Practice Mode. Quest controller support is implemented but awaits an Android build and headset acceptance testing.
+Godot **4.7.2** project using the **Compatibility** renderer. Rocky's desktop slice is playable: Player Stats, workout, Penalty Zone, and Practice Mode. On Meta Quest 3/3S you swing real swords: hold the right grip and swing, and choose your weapon in the **Armory**. Quest support has passed simulated-controller tests and runs over Quest Link; it still needs headset acceptance testing.
 
 ## Play in a browser
 
@@ -50,6 +50,7 @@ Progress lasts for the current launch. F1 > **Reset entire session** restores th
 | E | Start workout while on the blue pad |
 | Space / J or K during workout | Squat / punch on the beat |
 | Tab | Stats, permanent point spending, and potions |
+| Esc or Tab > Armory | Choose a weapon |
 | 1 / 2 / 3 | Health potion / mana potion / Fatigue tonic |
 | Esc | Pause; Training in hub, Abandon during workout, Leave in training |
 | F1 | Debug test panel |
@@ -66,7 +67,22 @@ The pause and status menus freeze gameplay. Close them to resume healing, recove
 6. **Reset:** F1 > Reset entire session clears XP, stats, inventory, workout status, unlocks, and mastery.
 7. **Goblin Warren (Rickey's combat and enemies):** once the workout or Penalty Zone opens the portals, walk into the hub portal. Room 1 (3 Kobolds, 1 Goblin), Room 2 (3 Goblins, 2 Kobolds) and the Goblin Chieftain come out of the dark at the far end one at a time, at most 6 alive and 2 attacking. Enemies circle at 3 m until they get an attack token. Head hits deal ×2, limbs ×0.6, crits ×1.5 (gold numbers); a hit for 25% of max HP staggers; a parry stuns for 1.5 s with 0 armor. Kills give XP × gate rank and can drop potions; bodies stay 6 s. At half HP the Chieftain winds up faster and calls 2 Kobolds once. Clearing the boss registers the gate clear (Rank D) and opens an exit portal home. Pause > Leave the Goblin Warren returns early. The rooms play as waves in one arena; Samaii's gate.gd replaces that travel.
 
+8. **Weapons:** Esc > **Armory**. Equip the Iron Shortsword, enter Training and attack: the toast shows 12 damage instead of the dagger's 10. F1 > **Simulate Warren clear** grants the Steel Dagger and Knight's Longsword; they stay refused until Strength is 12 and 14 (F1 > +5 stat points, then Tab > +). F1 > **Unlock all weapons** skips the Warren.
+
 Test actions display **TEST STATE MODIFIED**. Portal lights reflect progression; full dungeon travel is reserved for Samaii's integration.
+
+## Weapons
+
+The Armory (pause or status menu) lists every weapon. On Quest it also shows a holographic shelf at waist height: put your right hand on a hilt and squeeze the grip to take that weapon. Weapon numbers live in `resources/weapons/*.tres`; each model's `BladeBase` and `Tip` markers set the blade used for VR hits, blocks and parries.
+
+| Weapon | Base | Strength | Blade | Keyboard reach | How to get it |
+| --- | --- | --- | --- | --- | --- |
+| Rusty Dagger | 10 | – | 20 cm | 2.2 m | Start (equipped) |
+| Iron Shortsword | 12 | – | 50 cm | 2.5 m | Start |
+| Steel Dagger | 14 | 12 | 20 cm | 2.2 m | First Goblin Warren clear (the Chieftain's drop) |
+| Knight's Longsword | 17 | 14 | 80 cm | 2.8 m | First Goblin Warren clear |
+
+The daggers are the GDD's (2.1). **The two swords are additions to the GDD** for VR sword play; Rickey owns Attack/Combat, so their numbers are open to his review.
 
 ## Launch and automated checks
 
@@ -116,19 +132,21 @@ The **Quest Debug** Android preset targets ARM64 and core OpenXR using Godot's p
 
 | Quest input | Action |
 | --- | --- |
-| Left stick / click | Move / sprint outside hub |
+| Left stick / click | Move / sprint (also in the hub until passthrough exists) |
 | Right stick | 45-degree snap turn; scroll when a menu is open |
 | Menu / X / A | Pause / stats / start workout |
 | Right aim ray + trigger, or controller tip poke | Select menu buttons |
 | Headset height | Squat below 80% of calibrated height, then above 95%, taking at least 0.8 seconds |
 | Controller strike on glowing pad | Punch at 2.5 m/s or faster |
-| Right grip and blade contact | Block; a moving blade at 2 m/s within the parry window earns Perfect |
+| Hold right grip and swing | Attack. A touch counts once the blade has moved 0.3 m within 0.25 s, at most once per enemy every 0.25 s; faster swings hit harder (swing = (blade speed − 1.5) ÷ 3.5, up to 1.2). Hits buzz the controller |
+| Right grip, blade in the attack's path | Block; striking the enemy's club or spear at 2 m/s within the parry window earns Perfect |
+| Menu or X > Armory, then right grip on a hilt | Take a weapon from the shelf (or use the Armory buttons) |
 | Left grip + 0.25 m lunge in 0.2 seconds | Dash |
 | Stats > Hold potion, then left grip + bottle to mouth | Consume potion |
 
-The left wrist displays HP, MP, and Fatigue. Recenter/tracking loss clears gesture history. Menus pause gameplay, and controller-tracking loss opens the pause menu. Stand fully upright before starting a workout to calibrate height.
+The left wrist displays HP, MP, Fatigue and the equipped weapon, and the edge of your view glows red below 30% HP. Recenter/tracking loss clears gesture history. Menus pause gameplay, and controller-tracking loss opens the pause menu. Stand fully upright before starting a workout to calibrate height.
 
-**Current validation:** desktop and simulated input have been tested. This machine is missing Android export templates, Android SDK, and Java. No APK or real-headset performance result is claimed. On Quest, verify wrist/menu readability, pokes/rays, all gestures, two-enemy parries, tracking loss/recenter, scene transitions, and a stable 72 FPS before marking XR accepted.
+**Current validation:** desktop and simulated input have been tested. The simulated-XR tests drive the real rig and combat code: fast and slow sword swings, the per-enemy cooldown, walking with a still blade, dagger vs longsword reach, a Perfect parry against the Goblin's animated club, and taking a weapon from the Armory shelf. This machine is missing Android export templates, Android SDK, and Java. No APK or real-headset performance result is claimed. On Quest, verify how each weapon sits in the hand (tune `vr_grip_rotation_degrees` in its `.tres` if needed), swings and their buzz, the Armory shelf, wrist/menu readability, pokes/rays, all gestures, two-enemy parries, tracking loss/recenter, scene transitions, and a stable 72 FPS before marking XR accepted.
 
 ## Project structure
 
@@ -137,7 +155,8 @@ The left wrist displays HP, MP, and Fatigue. Recenter/tracking loss clears gestu
 - `scripts/main.gd`: content transitions and combat/input adapters.
 - `scripts/player_rig.gd`, `scripts/test_enemy.gd`, `scripts/world_builder.gd`: replaceable stand-ins.
 - `scripts/system_ui.gd`, `scripts/system_audio.gd`: shared presentation.
-- `resources/`: seven enemy definitions and the Quest action map.
+- `resources/`: seven enemy definitions, four weapon definitions, and the Quest action map.
+- `scripts/weapons.gd`, `scripts/weapon_definition.gd`, `scripts/armory_rack.gd`: the weapon list, its data format, and the VR Armory shelf.
 - `tests/`: numerical, integration, simulated-controller, and rendered-input checks.
 
 The [implementation plan](docs/ROCKY_IMPLEMENTATION_PLAN.md) records the original scope and defaults. The [integration handoff](docs/ROCKY_INTEGRATION.md) describes the actual APIs and limitations. Generated caches and exported builds are excluded from version control.

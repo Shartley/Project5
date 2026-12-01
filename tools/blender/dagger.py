@@ -1,6 +1,7 @@
 """Builds the player's dagger (used in both hands) and exports it for Godot.
 
-    blender -b --factory-startup -P tools/blender/dagger.py -- <out_dir>
+    blender -b --factory-startup -P tools/blender/dagger.py -- <out_dir>          (Steel Dagger: dagger.glb)
+    blender -b --factory-startup -P tools/blender/dagger.py -- <out_dir> rusty    (Rusty Dagger: rusty_dagger.glb)
 
 Origin is the centre of the grip; the blade points along Blender +Y, which is Godot's -Z (forward),
 so the dagger points where the hand or controller points. Original design: a steel blade with a
@@ -17,7 +18,12 @@ import bmesh
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import V, activate, apply_modifiers, args, assign, export_glb, join, pbr, render_views, reset_scene, setup_render  # noqa: E402
 
-OUT_DIR, _ = args()
+OUT_DIR, VARIANT = args()
+RUSTY = VARIANT == "rusty"
+NAME = "rusty_dagger" if RUSTY else "dagger"
+# The Rusty Dagger is the same shape with a pitted, rust-brown blade and dull iron fittings.
+BLADE_COLOR, BLADE_METAL, BLADE_ROUGH = ((0.16, 0.085, 0.05), 0.3, 0.86) if RUSTY else ((0.58, 0.59, 0.6), 1.0, 0.24)
+FITTING_COLOR, FITTING_ROUGH = ((0.11, 0.1, 0.095), 0.7) if RUSTY else ((0.06, 0.065, 0.075), 0.42)
 
 GRIP_HALF = 0.048
 GUARD_Y = GRIP_HALF + 0.007
@@ -67,7 +73,7 @@ def build_blade():
     obj = bpy.data.objects.new("Blade", me)
     bpy.context.collection.objects.link(obj)
     smooth_by_angle(obj, 30)
-    assign(obj, pbr("dagger_steel", (0.58, 0.59, 0.6), 1.0, 0.24))
+    assign(obj, pbr(NAME + "_steel", BLADE_COLOR, BLADE_METAL, BLADE_ROUGH))
     return obj
 
 
@@ -89,7 +95,7 @@ def build_guard():
         caps.append(bpy.context.active_object)
     guard = join([bar] + caps, "Guard")
     bpy.ops.object.shade_smooth()
-    assign(guard, pbr("dagger_dark_steel", (0.06, 0.065, 0.075), 1.0, 0.42))
+    assign(guard, pbr(NAME + "_dark_steel", FITTING_COLOR, 1.0, FITTING_ROUGH))
     return guard
 
 
@@ -120,7 +126,7 @@ def build_grip():
     bpy.context.collection.objects.link(obj)
     activate(obj)
     bpy.ops.object.shade_smooth()
-    assign(obj, pbr("dagger_leather", (0.045, 0.028, 0.018), 0.0, 0.72))
+    assign(obj, pbr(NAME + "_leather", (0.045, 0.028, 0.018), 0.0, 0.72))
     return obj
 
 
@@ -134,12 +140,12 @@ def build_pommel():
     collar = bpy.context.active_object
     pommel = join([p, collar], "Pommel")
     bpy.ops.object.shade_smooth()
-    assign(pommel, pbr("dagger_dark_steel_p", (0.06, 0.065, 0.075), 1.0, 0.42))
+    assign(pommel, pbr(NAME + "_dark_steel_p", FITTING_COLOR, 1.0, FITTING_ROUGH))
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=0.006, location=(0, y - 0.0105, 0))
     gem = bpy.context.active_object
     gem.name = "Gem"
     bpy.ops.object.shade_flat()
-    assign(gem, pbr("dagger_gem", (0.08, 0.35, 0.7), 0.0, 0.08, emission=(0.247, 0.722, 1.0), strength=3.0))
+    assign(gem, pbr(NAME + "_gem", (0.08, 0.35, 0.7), 0.0, 0.08, emission=(0.247, 0.722, 1.0), strength=1.5 if RUSTY else 3.0))
     return pommel, gem
 
 
@@ -151,10 +157,10 @@ def main():
     pommel, gem = build_pommel()
     dagger = join([blade, guard, grip, pommel, gem], "Dagger")
     print("dagger tris:", sum(len(p.vertices) - 2 for p in dagger.data.polygons))
-    export_glb([dagger], os.path.join(OUT_DIR, "dagger.glb"))
+    export_glb([dagger], os.path.join(OUT_DIR, NAME + ".glb"))
     setup_render(scene, res=800, samples=48, world=(0.18, 0.2, 0.24))
     dagger.rotation_euler = (0, math.radians(-90), math.radians(90))   # lay it across the frame for the preview
-    render_views(scene, OUT_DIR, "dagger", target=V((0, 0, 0.0)), dist=0.55, views=(("side", 0), ("angle", 35)), lens=50, height=0.25)
+    render_views(scene, OUT_DIR, NAME, target=V((0, 0, 0.0)), dist=0.55, views=(("side", 0), ("angle", 35)), lens=50, height=0.25)
 
 
 main()

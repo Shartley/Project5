@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon_definition.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/iron_shortsword/iron_shortsword.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "iron_shortsword"
+display_name = "Iron Shortsword"
+base_damage = 12.0
+strength_required = 0
+desktop_reach = 2.5
+unlock_hint = ""
+description = "A broad iron blade with a longer reach."
+scene = ExtResource("2")
+vr_grip_rotation_degrees = Vector3(0, 0, 0)
+desktop_position = Vector3(0.3, -0.34, -0.45)
+desktop_rotation_degrees = Vector3(30, 8, 0)

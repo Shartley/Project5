@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WeaponDefinition" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/weapon_definition.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/knight_longsword/knight_longsword.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "knight_longsword"
+display_name = "Knight's Longsword"
+base_damage = 17.0
+strength_required = 14
+desktop_reach = 2.8
+unlock_hint = "Clear the Goblin Warren."
+description = "Long, heavy and hard-hitting. Needs real strength."
+scene = ExtResource("2")
+vr_grip_rotation_degrees = Vector3(0, 0, 0)
+desktop_position = Vector3(0.3, -0.38, -0.42)
+desktop_rotation_degrees = Vector3(38, 8, 0)

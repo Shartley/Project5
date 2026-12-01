@@ -9,6 +9,14 @@ const GOBLIN_MODEL = preload("res://assets/models/enemies/goblin/goblin.tscn")
 const KOBOLD_MODEL = preload("res://assets/models/enemies/kobold/kobold.tscn")
 ## Enemy types that already have real models, with the scale to show them at.
 const MODEL_SCALE := {"goblin": 1.0, "chieftain": 1.5, "kobold": 1.0}
+## Butt and tip of the hand-held weapon in the right-hand bone's space, measured from the models
+## (the Goblin's club is 0.62 m, the Kobold's spear 1.36 m; see tools/blender). VR blocks and
+## parries test against this segment, so they follow the club you see.
+const HAND_BONE := "hand.R"
+const MODEL_WEAPON := {
+	"goblin": [Vector3(0.0585, 0.122, 0.0459), Vector3(-0.3433, -0.0606, -0.3889)],
+	"kobold": [Vector3(0.2966, 0.3852, 0.0747), Vector3(-0.6376, -0.5749, -0.16)],
+}
 var definition: Resource
 var training: bool = false
 var hp: float = 40.0
@@ -35,6 +43,8 @@ var stagger_until: float = -1.0
 var strafe_dir: float = 1.0
 var summoned: bool = false
 var collider: CollisionShape3D
+var weapon_base_marker: Marker3D  # on the hand bone when the model has one
+var weapon_tip_marker: Marker3D
 
 func setup(data: Resource, practice: bool) -> void:
 	definition = data
@@ -65,6 +75,7 @@ func setup(data: Resource, practice: bool) -> void:
 		capsule.radius = 0.32 * sqrt(size)
 		collider.position.y = capsule.height * 0.5
 		label_height = (1.1 if definition.id == "kobold" else 1.45) * size + 0.25
+		attach_weapon_markers()
 	else:
 		torso = Art.box(self, Vector3(0, 0.85, 0), Vector3(0.65, 0.72, 0.4), definition.color)
 		Art.box(self, Vector3(0, 1.4, 0), Vector3(0.43, 0.4, 0.4), definition.color.lightened(0.15))
@@ -210,5 +221,41 @@ func die() -> void:
 		position.y += 0.3
 	get_tree().create_timer(Rules.BODY_STAYS).timeout.connect(queue_free)
 
+## Puts markers at the ends of the model's club or spear, riding on the right-hand bone.
+func attach_weapon_markers() -> void:
+	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
+	if skeleton == null or skeleton.find_bone(HAND_BONE) < 0:
+		return
+	var attachment := BoneAttachment3D.new()
+	attachment.name = "WeaponHand"
+	attachment.bone_name = HAND_BONE
+	skeleton.add_child(attachment)
+	var ends: Array = MODEL_WEAPON["kobold" if definition.id == "kobold" else "goblin"]
+	weapon_base_marker = Marker3D.new()
+	weapon_base_marker.name = "WeaponBase"
+	weapon_base_marker.position = ends[0]
+	attachment.add_child(weapon_base_marker)
+	weapon_tip_marker = Marker3D.new()
+	weapon_tip_marker.name = "WeaponTip"
+	weapon_tip_marker.position = ends[1]
+	attachment.add_child(weapon_tip_marker)
+
+## The far end of the enemy's weapon.
 func blade_tip() -> Vector3:
+	if is_instance_valid(weapon_tip_marker):
+		return weapon_tip_marker.global_position
 	return weapon.to_global(Vector3(0, 0, -0.85))
+
+## The hand end of the enemy's weapon.
+func blade_base() -> Vector3:
+	if is_instance_valid(weapon_base_marker):
+		return weapon_base_marker.global_position
+	return weapon.global_position
+
+## The body as a capsule for VR blade hits: [from, to, radius] in world space.
+func hit_capsule() -> Array:
+	if definition.id == "centipede":
+		return [to_global(Vector3(0, 0.3, -0.2)), to_global(Vector3(0, 0.3, 1.1)), 0.33]
+	var radius: float = minf((collider.shape as CapsuleShape3D).radius, body_height * 0.5)
+	var up := global_basis.y.normalized()
+	return [global_position + up * radius, global_position + up * maxf(radius, body_height - radius), radius]

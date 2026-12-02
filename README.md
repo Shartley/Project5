@@ -94,7 +94,7 @@ Defeat returns you to the hub. It resets the current gate and dismisses the acti
 
 ## Campaign Shadow Extraction
 
-After defeating an eligible monster, aim at its purple marker from within 3 m and hold F for half a second. On Quest, with your left hand free, reach over the marker, squeeze left grip and trigger, and lift your hand 40 cm within half a second (with one controller: look at the marker and hold grip + trigger). In VR, A summons your shadow, then sends it at the nearest enemy, then calls it back. Each eligible corpse has six seconds and three attempts. Release the inputs between tries. One shadow of each eligible type can be stored for the session. Stored types appear in Training and the summon selector.
+Regular enemy extraction is available in ranked and campaign gates for the eligible types below. After defeating one, aim at its purple marker from within 3 m and hold F for half a second. On Quest, reach over the marker with your free left hand, squeeze grip and trigger, and lift 40 cm within half a second. With one controller, look at the marker and hold grip + trigger. With hand tracking, look at the marker and hold a pinch. In VR, A summons, orders an attack, or calls the companion back. Each eligible corpse has six seconds and three attempts. Already stored types do not offer another extraction. The separate ranked-boss **ARISE** window unlocks after the job change.
 
 | Monster | Extraction | Summon role |
 | --- | --- | --- |

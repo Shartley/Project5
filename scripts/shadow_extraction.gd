@@ -28,6 +28,7 @@ var start_height := 0.0
 var xr_mode := false
 ## One controller in VR: look at the marker and hold grip + trigger.
 var look_mode := false
+var pinch_mode := false
 var practice_only := false
 var practice_shadows: Array[String] = []
 
@@ -37,7 +38,11 @@ func stored_types() -> Array[String]:
 func offer(corpse: Node3D, enemy_type: String) -> void:
 	if not Campaign.ELIGIBLE.get(enemy_type, false) or not PROFILES.has(enemy_type) or enemy_type in stored_types():
 		return
-	var marker := World.label(corpse, "", Vector3(0, 0.45, 0), 16, Color("c49cff"))
+	var marker := World.label(corpse, "", Vector3.ZERO, 22, Color("ecd7ff"))
+	# Tilted or animated corpses must not pull the marker into the floor.
+	marker.top_level = true
+	var height := 0.15 if absf(corpse.global_basis.y.y) < 0.5 else 0.45
+	marker.global_position = corpse.global_position + Vector3.UP * height
 	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	candidates.append({"type": enemy_type, "marker": marker, "timer": get_tree().create_timer(Rules.BODY_STAYS), "attempts": 0})
 	_update_marker(candidates.back(), false)
@@ -149,7 +154,8 @@ func _attempt(candidate: Dictionary) -> void:
 	elif candidate.attempts >= MAX_ATTEMPTS:
 		feedback.emit("Extraction failed. No attempts left on this corpse.")
 	else:
-		feedback.emit("Extraction failed. Release grip and trigger to retry." if xr_mode else "Extraction failed. Release F and hold again to retry.")
+		var release := "your pinch" if pinch_mode else ("grip and trigger" if xr_mode else "F")
+		feedback.emit("Extraction failed. Release %s and try again." % release)
 
 static func chance_for(type: String, hunter_rank: String) -> float:
 	var profile: Dictionary = PROFILES[type]
@@ -159,6 +165,33 @@ static func chance_for(type: String, hunter_rank: String) -> float:
 	var difference := ranks.find(hunter_rank) - ranks.find(profile.rank)
 	return 0.9 if difference > 0 else (0.6 if difference == 0 else 0.3)
 
+func input_hint() -> String:
+	if not xr_mode:
+		return "Hold F to extract"
+	if pinch_mode:
+		return "Look at the marker and hold a pinch"
+	return "Look here, hold grip + trigger" if look_mode else "Left grip + trigger, then lift"
+
+func nearby_hint(camera: Camera3D) -> String:
+	var origin := camera.global_position
+	var forward := -camera.global_basis.z
+	var nearest := RANGE + 0.5
+	var hint := ""
+	for candidate in candidates:
+		if not is_instance_valid(candidate.marker) or not candidate.marker.visible or candidate.timer.time_left <= 0.0:
+			continue
+		var location: Vector3 = candidate.marker.global_position
+		var offset := location - origin
+		var distance := offset.length()
+		if distance >= nearest or offset.dot(forward) <= 0.0:
+			continue
+		var ray := PhysicsRayQueryParameters3D.create(origin, location, 1)
+		if not get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+			continue
+		nearest = distance
+		hint = "%s extraction  /  %s  /  %.1f s" % [PROFILES[candidate.type].name, input_hint(), candidate.timer.time_left]
+	return hint
+
 func _update_marker(candidate: Dictionary, aiming: bool) -> void:
 	var marker: Label3D = candidate.marker
 	if candidate.attempts >= MAX_ATTEMPTS:
@@ -167,8 +200,7 @@ func _update_marker(candidate: Dictionary, aiming: bool) -> void:
 	# Keep the aiming prompt readable over the corpse once the wall check passes.
 	marker.no_depth_test = aiming
 	var remaining: float = candidate.timer.time_left
-	var input_hint := ("Look here, hold grip + trigger" if look_mode else "Left grip + trigger, then lift") if xr_mode else "Hold F to extract"
-	marker.text = "%s  /  %s  /  %.1f s" % [PROFILES[candidate.type].name, input_hint, remaining]
+	marker.text = "%s  /  %s  /  %.1f s" % [PROFILES[candidate.type].name, input_hint(), remaining]
 	if xr_mode and not look_mode and marker == target:
 		marker.text = "Lift your left hand  /  %.1f s" % remaining
 	elif aiming and held > 0.0:

@@ -74,6 +74,7 @@ func _initialize() -> void:
 	await test_arrow_look()
 	await test_armory_wiring()
 	await test_campaign_from_board()
+	await test_ranked_gate_extraction_prompt()
 	await test_mouse_never_dead()
 	await test_pause_leave_gate()
 	await test_job_trial()
@@ -7339,6 +7340,35 @@ func test_campaign_from_board() -> void:
 	await process_frame
 	progress.reset()
 	stats.reset()
+
+
+func test_ranked_gate_extraction_prompt() -> void:
+	var game = await new_game()
+	game.opening.dismiss_now()
+	var progress := root.get_node("Progress")
+	progress.reset()
+	game.change_room("warren")
+	game.set_menu("")
+	var corpse = game.spawn_enemy("goblin", game.player.global_position + Vector3(0, 0, -1.5), false)
+	game.hit_enemy(corpse, 100.0)
+	var extractor = game.shadow_extraction
+	check(is_instance_valid(extractor) and extractor.candidates.size() == 1, "Ranked gate: a regular Goblin death offers extraction")
+	var candidate: Dictionary = extractor.candidates[0]
+	game.player.camera.look_at(candidate.marker.global_position)
+	await physics_frame
+	check(extractor.nearby_hint(game.player.camera).contains("Hold F to extract"), "Ranked gate: nearby corpse shows the keyboard prompt")
+	for seed_value in range(50):
+		extractor.rng.seed = seed_value
+		if extractor.rng.randf() < 0.6:
+			extractor.rng.seed = seed_value
+			break
+	extractor.advance(0.016, game.player.camera, false, true)
+	for i in range(35):
+		extractor.advance(0.016, game.player.camera, true, true)
+	check("goblin" in progress.stored_shadow_types and not candidate.marker.visible, "Ranked gate: holding extract stores the shadow and hides the prompt")
+	game.queue_free()
+	await process_frame
+	progress.reset()
 
 
 ## The HUD never eats the mouse (a captured cursor freezes wherever it was, even over the HP panel), and

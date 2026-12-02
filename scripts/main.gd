@@ -495,11 +495,12 @@ func change_room(kind: String) -> void:
 		gate_rank = Campaign.GATES[campaign_id()].rank
 		encounter.start(Campaign.GATES[campaign_id()].rosters)
 		warren_recap.start_run(Campaign.GATES[campaign_id()].objective)
+	if room == "warren" or is_campaign_gate():
 		shadow_extraction = ShadowExtraction.new()
 		shadow_extraction.xr_mode = xr_enabled
 		world.add_child(shadow_extraction)
 		shadow_extraction.feedback.connect(notify)
-		if xr_enabled:
+		if xr_enabled and is_campaign_gate():
 			notify(warren_recap.text)
 	PlayerStats.set_sprinting(false)
 	PlayerStats.set_awake_enemy_count(0)
@@ -629,7 +630,7 @@ func handle_intent(id: String) -> void:
 					elif workout.active and settings.body_moves == "buttons":
 						workout.submit(workout.action())  # Buttons mode: each rep is A on the beat
 					elif exit_in_reach(): leave_by_exit()
-					elif is_campaign_gate() and xr_enabled: shadow_button()
+					elif shadow_commands_available() and xr_enabled: shadow_button()
 					elif room == "tutorial" and tutorial.press_a(): pass
 					elif room == "tutorial" and tutorial.desktop_pickup(): pass
 					elif room == "hub" and Progress.workout_state == "available" and daily_quest.auto_offer:
@@ -858,8 +859,12 @@ func _physics_process(delta: float) -> void:
 		if xr_enabled:
 			var one_hand: bool = player.one_controller() and not player.hands_active
 			var squeeze: bool = player.xr_float("grip_value", true) > 0.6 and player.xr_float("trigger_value", true) > 0.6
-			shadow_extraction.look_mode = one_hand
-			if one_hand:  # no left hand: look at the marker and hold grip + trigger, like F on the keyboard
+			shadow_extraction.look_mode = one_hand or player.hands_active
+			shadow_extraction.pinch_mode = player.hands_active
+			if player.hands_active:
+				var pinching: bool = player.hand_state.left.pinch or player.hand_state.right.pinch
+				shadow_extraction.advance(delta, player.camera, pinching, enabled and player.valid_tracking)
+			elif one_hand:  # no left hand: look at the marker and hold grip + trigger, like F on the keyboard
 				var hand_left: bool = player.pointer_hand_is_left()
 				var both: bool = player.xr_float("grip_value", hand_left) > 0.6 and player.xr_float("trigger_value", hand_left) > 0.6
 				shadow_extraction.advance(delta, player.camera, both, enabled and player.valid_tracking)
@@ -871,6 +876,10 @@ func _physics_process(delta: float) -> void:
 		if status != null and ui.page == "stats": status.update_xr(delta)
 		wrist_hud.drive(self, SystemWindow.real_delta())
 	ui.update_view(delta)
+	if is_instance_valid(shadow_extraction) and not menu_open and room != "shadow_drill":
+		var hint: String = shadow_extraction.nearby_hint(player.camera)
+		if not hint.is_empty():
+			ui.prompt.text += "\n" + hint
 	if xr_enabled and is_instance_valid(xr_feedback):
 		xr_feedback.text = ui.prompt.text + ("\n" + ui.toast_label.text if ui.toast_left > 0.0 else "")
 		# The lesson panel already says it: no floating copy in the tutorial hall.
@@ -922,7 +931,8 @@ func simulate(delta: float) -> void:
 		desktop_hit()
 	if is_instance_valid(companion) and not PlayerStats.dead:
 		var destination: Vector3 = companion.target.global_position if is_instance_valid(companion.target) else player.global_position
-		companion.advance(delta, player, warren_gate.waypoint(companion.global_position, destination))
+		var waypoint: Vector3 = warren_gate.waypoint(companion.global_position, destination) if is_instance_valid(warren_gate) else Vector3.INF
+		companion.advance(delta, player, waypoint)
 	if PlayerStats.hp < PlayerStats.max_hp() * 0.3 and now >= heart_at:
 		heart_at = now + 0.85
 		audio.play_cue("heart")
@@ -1300,7 +1310,7 @@ func available_shadows() -> Array[String]:
 	return shadow_extraction.practice_shadows if is_instance_valid(shadow_drill) else Progress.stored_shadow_types
 
 func shadow_commands_available() -> bool:
-	return is_campaign_gate() or is_instance_valid(shadow_drill)
+	return room == "warren" or is_campaign_gate() or is_instance_valid(shadow_drill)
 
 func start_shadow_drill() -> void:
 	if room != "hub" or workout.active or xr_enabled:

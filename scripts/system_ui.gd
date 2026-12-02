@@ -174,6 +174,9 @@ func _ready() -> void:
 	body.add_theme_constant_override("separation", 12)
 	scroll.add_child(body)
 	overlay.hide()
+	# A captured cursor freezes wherever it was. Over a HUD panel that ate every turn and click.
+	for hud: Control in find_children("*", "Control", true, false):
+		if hud != overlay and not overlay.is_ancestor_of(hud): hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	PlayerStats.changed.connect(refresh_stats)
 	# Rebuild the Armory after the press that changed the weapon has finished.
 	PlayerStats.weapon_changed.connect(func(_id: String): _refresh_armory.call_deferred())
@@ -465,6 +468,8 @@ func update_view(delta: float) -> void:
 			prompt.text = "DAILY QUEST COMPLETE\n" + ("Hold B for the menu" if game.xr_enabled else "Esc for the menu")
 	# The lesson panel already says it: the flat line would repeat it at the bottom of the screen.
 	prompt.visible = not (game.tutorial != null and game.tutorial.panel_showing())
+	if game.player.look_free and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		objective.text = "CLICK THE GAME TO CAPTURE THE MOUSE"
 
 ## Deferred, so it looks again: taking a weapon off the VR shelf closes the menu in the same frame.
 func _refresh_armory() -> void:

@@ -562,6 +562,7 @@ func set_menu(id: String) -> void:
 func set_mouse_captured(on: bool) -> void:
 	if web_input != null:
 		web_input.set_want_lock(on)
+		player.look_free = on
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
 
 func _unhandled_input(event: InputEvent) -> void:

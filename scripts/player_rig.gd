@@ -433,9 +433,12 @@ func reset_pose_history() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if xr or not controls_enabled:
 		return
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and (look_free or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
 		rotate_y(-event.relative.x * 0.0023)
 		head.rotation.x = clampf(head.rotation.x - event.relative.y * 0.0023, -1.35, 1.35)
+
+## Browser play wants the mouse: plain movement turns the view even while pointer lock is refused or pending.
+var look_free := false
 
 ## Arrow keys look around too: a browser that refuses pointer lock (an embedded page) still lets you turn.
 func look_keys(delta: float) -> void:

@@ -74,6 +74,7 @@ func _initialize() -> void:
 	await test_arrow_look()
 	await test_armory_wiring()
 	await test_campaign_from_board()
+	await test_mouse_never_dead()
 	await test_pause_leave_gate()
 	await test_job_trial()
 	await test_seated_gate_boss()
@@ -7327,3 +7328,30 @@ func test_campaign_from_board() -> void:
 	await process_frame
 	progress.reset()
 	stats.reset()
+
+
+## The HUD never eats the mouse (a captured cursor freezes wherever it was, even over the HP panel), and
+## a browser without pointer lock still turns the view.
+func test_mouse_never_dead() -> void:
+	var game = await new_game()
+	game.opening.dismiss_now()
+	game.set_menu("")
+	await process_frame
+	var eaters: Array = []
+	for c: Control in game.ui.find_children("*", "Control", true, false):
+		if c != game.ui.overlay and not game.ui.overlay.is_ancestor_of(c) and c.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+			eaters.append(c.name)
+	check(eaters.is_empty(), "Mouse: nothing in the HUD eats it (%d do)" % eaters.size())
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(100, 0)
+	var p = game.player
+	p.controls_enabled = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var yaw: float = p.rotation.y
+	p._unhandled_input(motion)
+	check(p.rotation.y == yaw, "Mouse: on the desktop a free cursor does not turn the view")
+	p.set("look_free", true)
+	p._unhandled_input(motion)
+	check(p.rotation.y < yaw, "Mouse: in a browser without pointer lock, moving the mouse still turns")
+	game.queue_free()
+	await process_frame

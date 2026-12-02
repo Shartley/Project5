@@ -78,7 +78,7 @@ Test actions display **TEST STATE MODIFIED**. Portal lights reflect progression;
 
 1. Enter the chamber, stand on the blue pad, and press E. Follow the workout beat prompts until the hub portal opens.
 2. Clear the Goblin Warren. Extract a regular Goblin or Kobold if you want a companion. Take the marked exit to return to the hub.
-3. The hub portal now leads to Kasaka's Nest. Its first chamber mixes close-range Lizardmen with Spitters. Send a close-range shadow after a Spitter while you occupy the guard, or command a Kobold to strike from spear range. Keep the doorway and stone cover between you and ranged opponents while regrouping. Clear both rooms, unlock the shortcut, defeat Kasaka, and exit to the hub.
+3. The hub portal now leads to Kasaka's Nest. In the Nest Guard room, the Spitter enters on the cover side while the Lizardmen come down the center and right lane. Send a Goblin after the Spitter while you occupy the guard, or use the right lane for the Kobold's longer reach. Use C to hold a lane and X to bring the shadow back around the doorway. Clear both rooms, unlock the shortcut, defeat Kasaka, and exit to the hub.
 4. Take the hub portal into the Final Rank Challenge. Defeat the mixed roster and the Chieftain's reinforcements, then walk through the exit to see the S-rank victory screen. Previously cleared gates are available from the hub pause menu.
 
 Defeat returns you to the hub. It resets the current gate and dismisses the active companion. XP, equipment, cleared gates, rank, and stored shadow types carry forward. This campaign is designed for one sitting, with session progress through the hub and no cross-launch checkpoint.

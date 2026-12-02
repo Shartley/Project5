@@ -815,7 +815,7 @@ func spark(point: Vector3, crit: bool) -> void:
 
 ## The encounter asks for the next enemy: it appears at the dark far end of the room and walks in.
 func spawn_from_dark(enemy_type: String, slot: int) -> void:
-	var point: Vector3 = warren_gate.spawn_point(encounter.wave, slot)
+	var point: Vector3 = warren_gate.spawn_point(encounter.wave, slot, enemy_type)
 	point.x += rng.randf_range(-0.5, 0.5)
 	var enemy := spawn_enemy(enemy_type, point, false)
 	enemy.ready_at = now + 1.5

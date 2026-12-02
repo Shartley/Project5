@@ -1,8 +1,8 @@
 extends RefCounted
 ## Rickey's enemy waves for a gate: each room's roster comes out of the dark one enemy at a
 ## time, never more than MAX_ACTIVE alive. A room is cleared when its whole roster is dead.
-## The rosters are the GDD's (section 2.3). Room-to-room travel belongs to gate.gd (Samaii);
-## until then the rooms play as waves in one arena.
+## The rosters are the GDD's (section 2.3). WarrenGate uses the wave signals
+## to unlock rooms and starts advancing each roster when the player enters.
 
 signal spawn_requested(enemy_type: String, slot: int)
 signal wave_started(index: int, title: String)

@@ -116,7 +116,7 @@ func spend_point(stat: String) -> bool:
 	return true
 
 func set_rank(value: String) -> void:
-	if value in ["E", "D", "C"]:
+	if value in ["E", "D", "C", "S"]:
 		rank = value
 		changed.emit()
 

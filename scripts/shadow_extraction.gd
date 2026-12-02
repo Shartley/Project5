@@ -5,13 +5,19 @@ signal feedback(message: String)
 
 const World = preload("res://scripts/world_builder.gd")
 const Rules = preload("res://scripts/models/combat_rules.gd")
+const Campaign = preload("res://scripts/campaign.gd")
 const RANGE := 3.0
 const AIM_RADIUS := 0.55
 const HOLD_SECONDS := 0.5
 const LIFT_METERS := 0.4
 const MAX_ATTEMPTS := 3
 const GOBLIN_CHANCE := 0.60
-const TYPE := "goblin"
+const PROFILES := {
+	"goblin": {"name": "Goblin", "chance": GOBLIN_CHANCE},
+	"kobold": {"name": "Kobold", "chance": 0.60},
+	"lizardman": {"name": "Lizardman", "rank": "D"},
+	"spitter": {"name": "Spitter", "rank": "D"},
+}
 
 var rng := RandomNumberGenerator.new()
 var candidates: Array[Dictionary] = []
@@ -21,12 +27,12 @@ var needs_release := true
 var start_height := 0.0
 var xr_mode := false
 
-func offer(corpse: Node3D) -> void:
-	if TYPE in Progress.stored_shadow_types:
+func offer(corpse: Node3D, enemy_type: String) -> void:
+	if not Campaign.ELIGIBLE.get(enemy_type, false) or not PROFILES.has(enemy_type) or enemy_type in Progress.stored_shadow_types:
 		return
 	var marker := World.label(corpse, "", Vector3(0, 0.45, 0), 16, Color("c49cff"))
 	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	candidates.append({"marker": marker, "timer": get_tree().create_timer(Rules.BODY_STAYS), "attempts": 0})
+	candidates.append({"type": enemy_type, "marker": marker, "timer": get_tree().create_timer(Rules.BODY_STAYS), "attempts": 0})
 	_update_marker(candidates.back(), false)
 
 func cancel_hold() -> void:
@@ -35,18 +41,13 @@ func cancel_hold() -> void:
 	needs_release = true
 
 func _prune_candidates() -> void:
-	if TYPE in Progress.stored_shadow_types:
-		for candidate in candidates:
-			if is_instance_valid(candidate.marker):
-				candidate.marker.hide()
-		candidates.clear()
-		cancel_hold()
-		return
 	for index in range(candidates.size() - 1, -1, -1):
 		var candidate := candidates[index]
 		if not is_instance_valid(candidate.marker):
 			candidates.remove_at(index)
-		elif candidate.timer.time_left <= 0.0:
+		elif candidate.timer.time_left <= 0.0 or candidate.type in Progress.stored_shadow_types:
+			if candidate.marker == target:
+				cancel_hold()
 			candidate.marker.hide()
 			candidates.remove_at(index)
 
@@ -129,14 +130,23 @@ func _start_lift(hand: Node3D) -> void:
 
 func _attempt(candidate: Dictionary) -> void:
 	candidate.attempts += 1
-	if rng.randf() < GOBLIN_CHANCE:
-		Progress.register_stored_shadow_type(TYPE)
+	if rng.randf() < chance_for(candidate.type, PlayerStats.rank):
+		Progress.register_stored_shadow_type(candidate.type)
 		candidate.marker.hide()
-		feedback.emit("Goblin shadow stored. See Training in the hub.")
+		var next := "See Training in the hub." if xr_mode else "Q selects. G summons for 10 MP."
+		feedback.emit("%s shadow stored. %s" % [PROFILES[candidate.type].name, next])
 	elif candidate.attempts >= MAX_ATTEMPTS:
 		feedback.emit("Extraction failed. No attempts left on this corpse.")
 	else:
 		feedback.emit("Extraction failed. Release grip and trigger to retry." if xr_mode else "Extraction failed. Release F and hold again to retry.")
+
+static func chance_for(type: String, hunter_rank: String) -> float:
+	var profile: Dictionary = PROFILES[type]
+	if profile.has("chance"):
+		return profile.chance
+	var ranks := ["E", "D", "C", "B", "A", "S"]
+	var difference := ranks.find(hunter_rank) - ranks.find(profile.rank)
+	return 0.9 if difference > 0 else (0.6 if difference == 0 else 0.3)
 
 func _update_marker(candidate: Dictionary, aiming: bool) -> void:
 	var marker: Label3D = candidate.marker
@@ -147,7 +157,7 @@ func _update_marker(candidate: Dictionary, aiming: bool) -> void:
 	marker.no_depth_test = aiming
 	var remaining: float = candidate.timer.time_left
 	var input_hint := "Left grip + trigger, then lift" if xr_mode else "Hold F to extract"
-	marker.text = "%s  /  %.1f s" % [input_hint, remaining]
+	marker.text = "%s  /  %s  /  %.1f s" % [PROFILES[candidate.type].name, input_hint, remaining]
 	if xr_mode and marker == target:
 		marker.text = "Lift your left hand  /  %.1f s" % remaining
 	elif aiming and held > 0.0:

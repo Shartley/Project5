@@ -26,11 +26,16 @@ func _initialize() -> void:
 	test_encounter()
 	await test_scene()
 	await test_warren_recap()
+	await test_shadow_companion()
+	await test_warren_rooms()
+	await test_campaign()
 	await test_forgiving_aim()
 	test_weapons()
 	await test_weapon_damage()
 	await test_vr_swings()
 	await test_vr_extraction()
+	await test_vr_extraction("kobold")
+	await test_vr_extraction("spitter")
 	await test_enemy_weapon_follows_club()
 	await test_weapon_points_along_aim()
 	await test_vr_bow()
@@ -184,6 +189,193 @@ func test_warren_recap() -> void:
 	game.finish_warren()
 	check(stats.owned_weapons == first_rewards and progress.cleared_gates == ["warren"], "Replay keeps the first clear rewards without granting them again")
 	check(not game.warren_recap.text.contains("Armory unlocked"), "Replay recap shows only newly earned rewards")
+	game.queue_free()
+	await process_frame
+
+
+func test_shadow_companion() -> void:
+	var game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	game.set_physics_process(false)
+	await process_frame
+	var progress = root.get_node("Progress")
+	var stats = root.get_node("PlayerStats")
+	progress.reset()
+	stats.reset()
+	game.change_room("warren")
+	check(not game.summon_shadow() and stats.mp == 20, "Empty storage cannot charge MP")
+	var extractor = game.shadow_extraction
+	for type in ["goblin", "kobold", "kobold"]:
+		var corpse = game.spawn_enemy(type, Vector3(0, 0, 5.5), false)
+		game.hit_enemy(corpse, 10.0)
+	var goblin: Dictionary = extractor.candidates[0]
+	var kobold: Dictionary = extractor.candidates[1]
+	var expired: Dictionary = extractor.candidates[2]
+	expired.timer.time_left = 0.0
+	extractor._prune_candidates()
+	check(extractor.candidates.size() == 2 and not expired.marker.visible, "One corpse can expire independently")
+	var probe := RandomNumberGenerator.new()
+	for seed_value in range(100):
+		probe.seed = seed_value
+		if probe.randf() >= 0.60 and probe.randf() < 0.60 and probe.randf() < 0.60:
+			extractor.rng.seed = seed_value
+			break
+	extractor._attempt(goblin)
+	check(goblin.attempts == 1 and kobold.attempts == 0, "An attempt affects only its own corpse")
+	extractor._attempt(goblin)
+	extractor._prune_candidates()
+	check(progress.stored_shadow_types == ["goblin"] and extractor.candidates == [kobold], "Storing Goblin leaves Kobold eligible")
+	extractor._attempt(kobold)
+	progress.register_stored_shadow_type("kobold")
+	check(progress.stored_shadow_types == ["goblin", "kobold"], "Both types store once")
+	game.handle_shadow_command("shadow_select")
+	check(game.selected_shadow_type() == "kobold", "Cycling selects the stored Kobold")
+	stats.mp = 9.0
+	check(not game.summon_shadow() and stats.mp == 9.0, "Failed summon leaves MP alone")
+	stats.mp = 20.0
+	check(game.summon_shadow() and game.companion.enemy_type == "kobold" and stats.mp == 10.0, "Selected Kobold spawns for 10 MP")
+	check(not game.summon_shadow() and stats.mp == 10.0, "Repeat summon cannot charge MP")
+	game.handle_shadow_command("shadow_hold")
+	game.player.camera.rotation.y = PI
+	game.handle_shadow_command("shadow_attack")
+	check(game.companion.order == "Hold", "A missed target preserves the previous order")
+	var enemy = game.spawn_enemy("chieftain", Vector3(0, 0, 5.1), false)
+	enemy.hp = 1
+	game.encounter.active = 1
+	await physics_frame
+	stats.xp = 0
+	var potions: int = stats.potions.health
+	game.companion.set_order("Attack", enemy)
+	game.companion.advance(TICK, game.player)
+	var kill_xp: int = stats.xp
+	game.hit_enemy(enemy, 10.0)
+	check(enemy.state == "dying" and kill_xp > 0 and stats.xp == kill_xp and game.encounter.active == 0, "Kobold hits from spear range and the kill counts once")
+	check(stats.potions.health == mini(potions + 2, stats.POTION_CAPS.health), "Companion kill grants the existing boss loot once")
+	game.handle_shadow_command("shadow_regroup")
+	check(game.companion.order == "Follow", "Regroup clears the attack order")
+	var dismissed = game.companion
+	game.change_room("hub")
+	await process_frame
+	check(not is_instance_valid(dismissed) and progress.stored_shadow_types.size() == 2, "Leaving dismisses the companion and keeps storage")
+	game.change_room("warren")
+	stats.mp = 20.0
+	game.summon_shadow()
+	game.on_death()
+	await process_frame
+	check(game.room == "hub" and not is_instance_valid(game.companion), "Death dismisses the active companion")
+	game.queue_free()
+	await process_frame
+
+
+func test_warren_rooms() -> void:
+	var game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	game.set_physics_process(false)
+	await process_frame
+	var stats = root.get_node("PlayerStats")
+	var progress = root.get_node("Progress")
+	progress.reset()
+	stats.reset()
+	game.change_room("warren")
+	var gate = game.warren_gate
+	game.simulate(TICK)
+	check(gate.entered_wave == -1 and game.enemies.is_empty(), "Safe entrance does not start combat")
+	check(is_instance_valid(gate.doors[1]) and is_instance_valid(gate.doors[2]) and is_instance_valid(gate.doors[3]), "Later doors are sealed")
+	for wave in [0, 1]:
+		game.player.place_at(Vector3(0, 0.05, 2.0 if wave == 0 else -8.0))
+		game.simulate(TICK)
+		check(gate.entered_wave == wave, "Crossing the doorway starts burrow %d" % (wave + 1))
+		for i in range(8):
+			if game.encounter.wave != wave: break
+			game.encounter.advance(4.0)
+			for enemy in game.enemies.duplicate():
+				game.hit_enemy(enemy, 100.0)
+		check(not is_instance_valid(gate.doors[wave + 1]), "Clearing the roster opens the next door")
+	check(not gate.shortcut_open and is_instance_valid(gate.doors[3]), "Boss door and shortcut wait for antechamber entry")
+	game.player.place_at(Vector3(0, 0.05, -18.0))
+	game.simulate(TICK)
+	check(gate.shortcut_open and gate.shortcuts[0].visible and not is_instance_valid(gate.doors[3]), "Antechamber unlocks both shortcut ends and the boss door")
+	progress.register_stored_shadow_type("kobold")
+	game.summon_shadow()
+	game.handle_shadow_command("shadow_hold")
+	game.player.place_at(gate.shortcuts[1].global_position + Vector3.UP * 0.05)
+	for i in range(6):
+		await physics_frame
+		if game.player.global_position.z > 0.0: break
+	check(game.player.global_position.z > 0.0 and game.companion.global_position.distance_to(game.player.global_position) < 1.0 and game.companion.order == "Follow", "Using the shortcut brings the companion and regroups it")
+	game.change_room("hub")
+	game.change_room("warren")
+	check(game.warren_gate.entered_wave == -1 and not game.warren_gate.shortcut_open and is_instance_valid(game.warren_gate.doors[1]), "Re-entry resets doors, waves and shortcut")
+	game.queue_free()
+	await process_frame
+
+
+func test_campaign() -> void:
+	var game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	game.set_physics_process(false)
+	await process_frame
+	var progress = root.get_node("Progress")
+	var stats = root.get_node("PlayerStats")
+	progress.reset()
+	stats.reset()
+	game.set_menu("")
+	var campaign = game.Campaign
+	var extraction = game.ShadowExtraction
+	var companion_rules = game.ShadowRules
+	for gate_id: String in campaign.ORDER:
+		for roster: Dictionary in campaign.GATES[gate_id].rosters:
+			for type: String in roster.enemies:
+				check(campaign.ELIGIBLE.has(type), "Campaign monster has explicit eligibility: " + type)
+				if campaign.ELIGIBLE.get(type, false):
+					check(extraction.PROFILES.has(type) and companion_rules.PROFILES.has(type) and type in companion_rules.TYPES, "Eligible monster has extraction and summon profiles: " + type)
+				else:
+					check(not extraction.PROFILES.has(type), "Excluded monster cannot be extracted: " + type)
+	for type: String in campaign.ELIGIBLE:
+		if campaign.ELIGIBLE[type]:
+			check(extraction.PROFILES.has(type) and companion_rules.PROFILES.has(type), "Eligibility checklist is backed by both profiles: " + type)
+	check(extraction.chance_for("spitter", "E") == 0.30 and extraction.chance_for("spitter", "D") == 0.60 and extraction.chance_for("spitter", "C") == 0.90, "Nest extraction odds follow relative rank")
+	game.enter_gate("nest")
+	check(game.room == "hub" and not game.gate_status("nest").is_empty(), "Fresh hub gates explain their locks")
+	progress.start_workout()
+	progress.complete_workout()
+	check(game.gate_status("warren").is_empty() and not game.gate_status("trial").is_empty(), "Workout opens only the Warren")
+	game.enter_gate("warren")
+	progress.register_stored_shadow_type("kobold")
+	game.finish_gate()
+	var first_weapons: Array[String] = stats.owned_weapons.duplicate()
+	game.leave_cleared_gate("warren")
+	check(game.hub_gate_sign.text == "Kasaka's Nest" and stats.rank == "D", "Warren clear directs the hub portal to the Nest")
+	game.enter_gate("nest")
+	check(game.selected_shadow_type() == "kobold" and game.encounter.waves[0].enemies.has("spitter"), "The stored Kobold carries to the new roster")
+	stats.mp = 20
+	check(game.summon_shadow(), "A Warren shadow can fight in the Nest")
+	stats.apply_incoming_damage(9999)
+	await process_frame
+	check(game.room == "hub" and not is_instance_valid(game.companion) and "kobold" in progress.stored_shadow_types and stats.rank == "D", "Nest defeat resets the active run and keeps progress")
+	game.enter_gate("nest")
+	check(game.encounter.wave == 0 and not game.world.exit_portal.active, "Retry starts at the Nest entrance")
+	progress.register_stored_shadow_type("spitter")
+	game.handle_shadow_command("shadow_select")
+	stats.mp = 20.0
+	check(game.summon_shadow() and game.companion.enemy_type == "spitter", "A newly stored Nest monster can be summoned")
+	var target = game.spawn_enemy("lizardman", Vector3(0, 0, 3.4), false)
+	await physics_frame
+	var original_hp: float = target.hp
+	game.companion.set_order("Attack", target)
+	game.companion.advance(TICK, game.player)
+	check(target.hp < original_hp and game.companion.global_position.distance_to(target.global_position) > 3.5, "Spitter can strike beyond spear reach")
+	game.finish_gate()
+	game.leave_cleared_gate("nest")
+	check(game.hub_gate_sign.text == "Final Rank Challenge" and stats.rank == "C", "Kasaka clear unlocks the Final Rank Challenge")
+	game.enter_gate("trial")
+	game.finish_gate()
+	check(stats.rank == "S" and game.world.exit_portal.active, "Trial clear awards S rank and opens an exit")
+	game.leave_cleared_gate("trial")
+	check(game.room == "hub" and game.ui.page == "victory", "Trial exit presents the victory screen")
+	game.enter_gate("warren")
+	game.finish_gate()
+	check(stats.rank == "S" and stats.owned_weapons == first_weapons and progress.cleared_gates == ["warren", "nest", "trial"], "Replaying a gate preserves rank and first-clear rewards")
 	game.queue_free()
 	await process_frame
 
@@ -371,20 +563,20 @@ func test_vr_swings() -> void:
 	await process_frame
 
 
-func test_vr_extraction() -> void:
+func test_vr_extraction(type: String = "goblin") -> void:
 	var progress = root.get_node("Progress")
 	progress.reset()
 	root.get_node("PlayerStats").reset()
 	var game = await make_xr_game()
 	game.change_room("warren")
 	game.player.place_at(Vector3(0, 0.05, 0))
-	var goblin = game.spawn_enemy("goblin", Vector3(-0.25, 0, -0.6), false)
+	var goblin = game.spawn_enemy(type, Vector3(-0.25, 0, -0.6), false)
 	game.hit_enemy(goblin, 10.0)
 	var extractor = game.shadow_extraction
 	var probe := RandomNumberGenerator.new()
 	for seed_value in range(20):
 		probe.seed = seed_value
-		if probe.randf() < extractor.GOBLIN_CHANCE:
+		if probe.randf() < extractor.chance_for(type, root.get_node("PlayerStats").rank):
 			extractor.rng.seed = seed_value
 			break
 	var hand := Vector3(-0.25, 0.45, -0.6)
@@ -396,7 +588,7 @@ func test_vr_extraction() -> void:
 	extraction_tick(game, hand + Vector3.UP * 0.2, 1.0, 1.0)
 	check(progress.stored_shadow_types.is_empty(), "A short lift does not extract a shadow")
 	extraction_tick(game, hand + Vector3.UP * 0.45, 1.0, 1.0)
-	check(progress.stored_shadow_types == ["goblin"], "Left grip and trigger with a tracked lift store the Goblin")
+	check(progress.stored_shadow_types == [type], "Left grip and trigger with a tracked lift store the " + type)
 	game.queue_free()
 	await process_frame
 

@@ -304,6 +304,11 @@ func show_page(id: String) -> void:
 				action.emit("start_training", {"types": types, "speed": [1.0, 0.75, 0.5][speed_choice.selected]})
 			)
 			paragraph("Mastered: " + (", ".join(Progress.mastered_types) if not Progress.mastered_types.is_empty() else "none yet"), GOLD)
+			if not Progress.stored_shadow_types.is_empty():
+				var names := PackedStringArray()
+				for enemy_type: String in Progress.stored_shadow_types:
+					names.append(enemy_type.capitalize())
+				paragraph("Stored shadows: " + ", ".join(names), BLUE)
 			paragraph(game.practice.last_report, BLUE)
 			button(body, "Return to hub", func(): action.emit("hub", null))
 		"debug":
@@ -364,6 +369,8 @@ func update_view(delta: float) -> void:
 		prompt.text = "SURVIVE  %02d:%02d\n%d / 4 CENTIPEDES" % [int(180 - game.penalty.elapsed) / 60, int(180 - game.penalty.elapsed) % 60, game.penalty.alive]
 	elif game.room == "warren":
 		var left: int = game.encounter.queue.size() + game.encounter.active
-		prompt.text = ("%s\n%d ENEMIES LEFT" % [game.encounter.title(), left]) if game.encounter.running else "GATE CLEARED\nWALK INTO THE EXIT PORTAL"
+		prompt.text = ("%s\n%d ENEMIES LEFT" % [game.encounter.title(), left]) if game.encounter.running else "Walk through the marked portal to return to the hub"
+		if game.xr_enabled and not game.encounter.running:
+			prompt.text = game.warren_recap.text + "\n" + prompt.text
 	else:
 		prompt.text = "E / BEGIN WORKOUT" if Progress.workout_state == "available" else "PORTALS OPEN  /  WALK INTO THE PORTAL"

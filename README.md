@@ -54,6 +54,7 @@ Progress lasts for the current launch. F1 > **Reset entire session** restores th
 | 1 / 2 / 3 | Health potion / mana potion / Fatigue tonic |
 | Esc | Pause; Training in hub, Abandon during workout, Leave in training |
 | F1 | Debug test panel |
+| Hold F while aiming at a fallen Warren Goblin | Attempt Shadow Extraction (keyboard prototype) |
 
 The pause and status menus freeze gameplay. Close them to resume healing, recovery, workout beats, and enemy attacks. Move the mouse to aim the dagger at enemies. Training enemies and the player are invulnerable; normal Fatigue rules still apply.
 
@@ -70,6 +71,10 @@ The pause and status menus freeze gameplay. Close them to resume healing, recove
 8. **Weapons:** Esc > **Armory**. Equip the Iron Shortsword, enter Training and attack: the toast shows 12 damage instead of the dagger's 10. F1 > **Simulate Warren clear** grants the Steel Dagger and Knight's Longsword; they stay refused until Strength is 12 and 14 (F1 > +5 stat points, then Tab > +). F1 > **Unlock all weapons** skips the Warren.
 
 Test actions display **TEST STATE MODIFIED**. Portal lights reflect progression; full dungeon travel is reserved for Samaii's integration.
+
+## Warren Shadow Extraction
+
+After defeating a regular Goblin in the Warren, aim at its purple marker from within 3 m and hold F for half a second. On Quest, with your left hand free, reach over the marker, squeeze left grip and trigger, and lift your hand 40 cm within half a second. The marker counts down the corpse's six-second window. Each corpse allows three attempts, with a 60% success chance each. Release the inputs between tries. A successful extraction stores one Goblin shadow for the session and displays it in the hub's Training menu. Summoning and commands are follow-up work.
 
 ## Weapons
 

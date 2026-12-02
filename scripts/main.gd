@@ -15,6 +15,8 @@ const Encounter = preload("res://scripts/models/encounter.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const ArmoryRack = preload("res://scripts/armory_rack.gd")
 const ManaArrow = preload("res://scripts/mana_arrow.gd")
+const WarrenRecap = preload("res://scenes/warren_recap.tscn")
+const ShadowExtraction = preload("res://scripts/shadow_extraction.gd")
 ## Added to an enemy's body radius when checking whether a mana arrow hit it.
 const ARROW_RADIUS := 0.03
 const XR_PANEL_SIZE := Vector2(1.0, 0.5625)
@@ -71,6 +73,8 @@ var hub_environment: Environment
 var sun: DirectionalLight3D
 var player_light: OmniLight3D
 var encounter := Encounter.new()
+var warren_recap: Label
+var shadow_extraction: Node3D
 var rng := RandomNumberGenerator.new()
 ## Rank of the gate being played; sets kill XP (E x1, D x3).
 var gate_rank: String = "E"
@@ -100,7 +104,11 @@ func _ready() -> void:
 	PlayerStats.weapon_changed.connect(func(_id: String): player.equip(PlayerStats.weapon()))
 	player.intent.connect(handle_intent)
 	player.arrow_released.connect(fire_arrow)
-	player.recentered.connect(func(): gestures.clear_history(); lunge_samples.clear())
+	player.recentered.connect(func():
+		gestures.clear_history()
+		lunge_samples.clear()
+		if is_instance_valid(shadow_extraction): shadow_extraction.cancel_hold()
+	)
 	audio = Audio.new()
 	add_child(audio)
 	ui = UI.new()
@@ -112,6 +120,8 @@ func _ready() -> void:
 		add_child(canvas)
 		canvas.add_child(ui)
 	ui.action.connect(handle_ui)
+	warren_recap = WarrenRecap.instantiate()
+	ui.add_child(warren_recap)
 	if OS.has_feature("web"):
 		var browser_input := preload("res://scripts/browser_input.gd").new()
 		add_child(browser_input)
@@ -191,6 +201,8 @@ func apply_room_mood(kind: String) -> void:
 		player_light.visible = dungeon
 
 func change_room(kind: String) -> void:
+	warren_recap.clear_run()
+	shadow_extraction = null
 	clear_enemies()
 	arrows.clear()  # they belong to the room being replaced
 	if is_instance_valid(world):
@@ -212,6 +224,13 @@ func change_room(kind: String) -> void:
 	if kind == "warren":
 		gate_rank = "E"
 		encounter.start(Encounter.WARREN)
+		warren_recap.start_run()
+		shadow_extraction = ShadowExtraction.new()
+		shadow_extraction.xr_mode = xr_enabled
+		world.add_child(shadow_extraction)
+		shadow_extraction.feedback.connect(ui.notify)
+		if xr_enabled:
+			ui.notify(warren_recap.text)
 	PlayerStats.set_sprinting(false)
 	PlayerStats.set_awake_enemy_count(0)
 	gestures.clear_history()
@@ -233,6 +252,9 @@ func clear_enemies() -> void:
 
 func set_menu(id: String) -> void:
 	menu_open = not id.is_empty()
+	warren_recap.visible = room == "warren" and not menu_open
+	if menu_open and is_instance_valid(shadow_extraction):
+		shadow_extraction.cancel_hold()
 	player.controls_enabled = not menu_open
 	PlayerStats.set_sprinting(false)
 	ui.show_page(id)
@@ -434,6 +456,13 @@ func _physics_process(delta: float) -> void:
 		update_armory_rack()
 	if not menu_open and not pending_return:
 		simulate(delta)
+	if is_instance_valid(shadow_extraction):
+		var enabled: bool = not menu_open and not PlayerStats.dead
+		if xr_enabled:
+			var squeeze: bool = player.xr_float("grip_value", true) > 0.6 and player.xr_float("trigger_value", true) > 0.6
+			shadow_extraction.advance_xr(delta, player.left, squeeze, enabled and player.valid_tracking and not player.weapon_is_bow and player.bottle_kind.is_empty())
+		else:
+			shadow_extraction.advance(delta, player.camera, Input.is_action_pressed("extract_shadow"), enabled)
 	ui.update_view(delta)
 	if xr_enabled and is_instance_valid(xr_feedback):
 		xr_feedback.text = ui.prompt.text + ("\n" + ui.toast_label.text if ui.toast_left > 0.0 else "")
@@ -602,7 +631,11 @@ func kill_enemy(enemy: CharacterBody3D) -> void:
 	penalty.enemy_removed()
 	if room != "warren":
 		return
+	if is_instance_valid(shadow_extraction) and enemy.definition.id == ShadowExtraction.TYPE:
+		shadow_extraction.offer(enemy)
 	encounter.enemy_removed()
+	if enemy.definition.id == "chieftain" and (encounter.active > 0 or not encounter.queue.is_empty()):
+		warren_recap.show_boss_defeated()
 	var xp := Rules.kill_xp(enemy.definition.base_xp, gate_rank)
 	if xp > 0:
 		PlayerStats.add_xp(xp)
@@ -737,15 +770,23 @@ func update_armory_rack() -> void:
 		set_menu("")
 
 func finish_warren() -> void:
-	var weapons_before: int = PlayerStats.owned_weapons.size()
+	if room != "warren" or world.exit_portal.active:
+		return
+	var weapons_before: Array[String] = PlayerStats.owned_weapons.duplicate()
 	Progress.register_gate_clear("warren")  # placeholder for gate.gd until Samaii's gates land
-	var new_weapons: bool = PlayerStats.owned_weapons.size() > weapons_before
-	ui.notify("GATE CLEARED  /  THE EXIT PORTAL IS OPEN" + ("  /  NEW WEAPONS IN THE ARMORY" if new_weapons else ""))
+	var rewards := PackedStringArray()
+	for weapon_id: String in Weapons.WARREN_REWARDS:
+		if PlayerStats.owns_weapon(weapon_id) and weapon_id not in weapons_before:
+			rewards.append(Weapons.find(weapon_id).display_name)
+	warren_recap.show_clear(PlayerStats.rank, rewards)
+	ui.toast_left = 0.0
 	audio.play_cue("reward")
-	if is_instance_valid(world) and world.has_method("open_exit"):
-		var exit_area: Area3D = world.open_exit()
-		exit_area.collision_mask = 4
-		exit_area.body_entered.connect(func(body: Node3D): if body == player: call_deferred("change_room", "hub"))
+	var exit_area: Area3D = world.open_exit()
+	var sign := World.label(exit_area, "EXIT TO HUB", Vector3(0, 2.5, 0.5), 32, Color("b0deff"))
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.pixel_size = 0.008
+	exit_area.collision_mask = 4
+	exit_area.body_entered.connect(func(body: Node3D): if body == player: call_deferred("change_room", "hub"))
 
 func _on_hub_portal_entered(body: Node3D) -> void:
 	if body == player and room == "hub" and Progress.portals_open and not menu_open:
@@ -802,7 +843,8 @@ func update_xr_combat() -> void:
 		var movement: Vector3 = player.camera.position - lunge_samples[0].position
 		movement.y = 0
 		if movement.length() >= 0.25:
-			player.dash(PlayerStats)
+			if not is_instance_valid(shadow_extraction) or not is_instance_valid(shadow_extraction.target):
+				player.dash(PlayerStats)
 			lunge_samples.clear()
 
 func sample_xr_workout() -> void:

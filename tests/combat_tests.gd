@@ -25,10 +25,12 @@ func _initialize() -> void:
 	test_enemy_rules()
 	test_encounter()
 	await test_scene()
+	await test_warren_recap()
 	await test_forgiving_aim()
 	test_weapons()
 	await test_weapon_damage()
 	await test_vr_swings()
+	await test_vr_extraction()
 	await test_enemy_weapon_follows_club()
 	await test_weapon_points_along_aim()
 	await test_vr_bow()
@@ -157,6 +159,31 @@ func test_scene() -> void:
 	check(game.encounter.active == 0, "The encounter counts the kill")
 	game.change_room("hub")
 	check(not game.encounter.running, "Leaving the Warren stops its encounter")
+	game.queue_free()
+	await process_frame
+
+
+func test_warren_recap() -> void:
+	var game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	game.set_physics_process(false)
+	await process_frame
+	var progress = root.get_node("Progress")
+	var stats = root.get_node("PlayerStats")
+	progress.reset()
+	stats.reset()
+	game.change_room("warren")
+	check(game.warren_recap.text == "Defeat the Goblin Chieftain", "Warren shows its objective on entry")
+	game.finish_warren()
+	check(game.warren_recap.text.contains("Hunter rank D") and game.warren_recap.text.contains("Exit portal open"), "Recap reports player rank and the open exit")
+	check(game.warren_recap.text.contains("Steel Dagger") and game.warren_recap.text.contains("Knight's Longsword"), "First recap names both earned weapons")
+	var first_rewards: Array[String] = stats.owned_weapons.duplicate()
+	game.change_room("hub")
+	check(not game.warren_recap.visible, "Hub hides the Warren recap")
+	game.change_room("warren")
+	game.finish_warren()
+	check(stats.owned_weapons == first_rewards and progress.cleared_gates == ["warren"], "Replay keeps the first clear rewards without granting them again")
+	check(not game.warren_recap.text.contains("Armory unlocked"), "Replay recap shows only newly earned rewards")
 	game.queue_free()
 	await process_frame
 
@@ -342,6 +369,43 @@ func test_vr_swings() -> void:
 	stats.reset()
 	game.queue_free()
 	await process_frame
+
+
+func test_vr_extraction() -> void:
+	var progress = root.get_node("Progress")
+	progress.reset()
+	root.get_node("PlayerStats").reset()
+	var game = await make_xr_game()
+	game.change_room("warren")
+	game.player.place_at(Vector3(0, 0.05, 0))
+	var goblin = game.spawn_enemy("goblin", Vector3(-0.25, 0, -0.6), false)
+	game.hit_enemy(goblin, 10.0)
+	var extractor = game.shadow_extraction
+	var probe := RandomNumberGenerator.new()
+	for seed_value in range(20):
+		probe.seed = seed_value
+		if probe.randf() < extractor.GOBLIN_CHANCE:
+			extractor.rng.seed = seed_value
+			break
+	var hand := Vector3(-0.25, 0.45, -0.6)
+	extraction_tick(game, hand, 0.0, 0.0)
+	extraction_tick(game, hand, 1.0, 0.0)
+	extraction_tick(game, hand + Vector3.UP * 0.45, 1.0, 0.0)
+	check(progress.stored_shadow_types.is_empty(), "Grip and lift alone do not extract a shadow")
+	extraction_tick(game, hand, 1.0, 1.0)
+	extraction_tick(game, hand + Vector3.UP * 0.2, 1.0, 1.0)
+	check(progress.stored_shadow_types.is_empty(), "A short lift does not extract a shadow")
+	extraction_tick(game, hand + Vector3.UP * 0.45, 1.0, 1.0)
+	check(progress.stored_shadow_types == ["goblin"], "Left grip and trigger with a tracked lift store the Goblin")
+	game.queue_free()
+	await process_frame
+
+
+func extraction_tick(game: Node, hand: Vector3, grip: float, trigger: float) -> void:
+	var head := Transform3D(Basis.IDENTITY, Vector3(0, 1.7, 0))
+	var right := Transform3D(Basis.IDENTITY, Vector3(0.3, 1.2, -0.2))
+	game.player.feed_simulated_pose(head, Transform3D(Basis.IDENTITY, hand), right, true, {"left_grip_value": grip, "left_trigger_value": trigger})
+	game._physics_process(TICK)
 
 
 func test_enemy_weapon_follows_club() -> void:

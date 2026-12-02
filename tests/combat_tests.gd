@@ -246,7 +246,9 @@ func test_shadow_companion() -> void:
 	stats.xp = 0
 	var potions: int = stats.potions.health
 	game.companion.set_order("Attack", enemy)
+	check(is_instance_valid(game.companion.target_marker), "Attack marks the companion target")
 	game.companion.advance(TICK, game.player)
+	check(game.companion.target_marker == null and game.ui.shadow_notice.text.contains("Kobold Shadow defeated Goblin Chieftain"), "The kill clears the marker and attributes the strike")
 	var kill_xp: int = stats.xp
 	game.hit_enemy(enemy, 10.0)
 	check(enemy.state == "dying" and kill_xp > 0 and stats.xp == kill_xp and game.encounter.active == 0, "Kobold hits from spear range and the kill counts once")

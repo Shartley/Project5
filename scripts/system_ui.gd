@@ -25,6 +25,8 @@ var armory_buttons: Dictionary = {}
 var points_label: Label
 var low_hp: Panel
 var toast_left: float = 0.0
+var shadow_notice: Label
+var shadow_notice_left := 0.0
 var enemy_one: OptionButton
 var enemy_two: OptionButton
 var speed_choice: OptionButton
@@ -100,6 +102,12 @@ func _ready() -> void:
 	toast_label.offset_top = 155
 	toast_label.offset_bottom = 215
 	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	shadow_notice = toast_label.duplicate() as Label
+	add_child(shadow_notice)
+	shadow_notice.offset_top = 217
+	shadow_notice.offset_bottom = 265
+	shadow_notice.add_theme_color_override("font_color", Color("e3caff"))
+	shadow_notice.hide()
 	controls = Label.new()
 	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	controls.add_theme_font_size_override("font_size", 15)
@@ -366,7 +374,13 @@ func notify(message: String) -> void:
 	toast_label.text = message
 	toast_left = 5.0
 
+func notify_shadow(message: String) -> void:
+	shadow_notice.text = message
+	shadow_notice_left = 5.0
+
 func update_view(delta: float) -> void:
+	shadow_notice_left = maxf(0.0, shadow_notice_left - delta)
+	shadow_notice.visible = shadow_notice_left > 0.0 and not game.menu_open
 	toast_left = maxf(0.0, toast_left - delta)
 	toast_label.visible = toast_left > 0.0
 	debug_indicator.text = ("TEST STATE MODIFIED  /  " if game.test_modified else "") + ("SIMULATED XR" if game.simulated_xr else ("OPENXR" if game.xr_enabled else "KEYBOARD + MOUSE"))

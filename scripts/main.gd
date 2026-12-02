@@ -214,6 +214,7 @@ func apply_room_mood(kind: String) -> void:
 		player_light.visible = dungeon
 
 func change_room(kind: String) -> void:
+	ui.shadow_notice_left = 0.0
 	companion = null
 	hub_gate_sign = null
 	warren_gate = null
@@ -659,7 +660,7 @@ func desktop_hit() -> void:
 ## the blow landed; its height on the body picks head, torso or limb.
 ## `base` is the weapon's base damage; a mana arrow passes the bow's, otherwise the equipped
 ## weapon's is used.
-func hit_enemy(enemy: CharacterBody3D, multiplier: float, point: Vector3 = Vector3.INF, base: float = -1.0) -> void:
+func hit_enemy(enemy: CharacterBody3D, multiplier: float, point: Vector3 = Vector3.INF, base: float = -1.0, attacker: String = "") -> void:
 	if not is_instance_valid(enemy) or enemy.state == "dying":
 		return
 	if not point.is_finite():
@@ -673,9 +674,11 @@ func hit_enemy(enemy: CharacterBody3D, multiplier: float, point: Vector3 = Vecto
 	if room == "training":
 		ui.notify("%d damage / invulnerable training target" % maxi(0, int(raw - enemy.definition.armor)))
 		return
-	damage_number(point, int(result.dealt), crit, zone)
+	damage_number(point, int(result.dealt), crit, zone, attacker)
 	if result.killed:
 		kill_enemy(enemy)
+		if not attacker.is_empty():
+			ui.notify_shadow("%s defeated %s." % [attacker, enemy.definition.display_name])
 	elif enemy.definition.id == "chieftain" and not enemy.summoned and enemy.hp <= enemy.definition.health * 0.5 and is_campaign_gate():
 		enemy.summoned = true
 		encounter.add_reinforcements(["kobold", "kobold"])
@@ -684,6 +687,8 @@ func hit_enemy(enemy: CharacterBody3D, multiplier: float, point: Vector3 = Vecto
 func kill_enemy(enemy: CharacterBody3D) -> void:
 	if not enemies.has(enemy):
 		return
+	if is_instance_valid(companion) and companion.target == enemy:
+		companion.set_order("Follow")
 	enemies.erase(enemy)
 	enemy.die()
 	penalty.enemy_removed()
@@ -741,6 +746,7 @@ func handle_shadow_command(action: String) -> void:
 						ui.notify("Aim at a living enemy to order an attack.")
 					else:
 						companion.set_order("Attack", target)
+						ui.notify("%s is attacking %s." % [companion.display_name(), target.definition.display_name])
 				"shadow_regroup": companion.set_order("Follow")
 				"shadow_hold": companion.set_order("Hold")
 
@@ -760,7 +766,7 @@ func summon_shadow() -> bool:
 		companion.global_position = player.global_position
 		companion.configure(type)
 		companion.struck.connect(func(enemy: CharacterBody3D, damage: float):
-			if enemies.has(enemy): hit_enemy(enemy, 1.0, Vector3.INF, damage)
+			if enemies.has(enemy): hit_enemy(enemy, 1.0, Vector3.INF, damage, companion.display_name())
 		)
 		if shadow_order_taught:
 			ui.notify("%s Shadow summoned  /  10 MP" % type.capitalize())
@@ -771,8 +777,10 @@ func summon_shadow() -> bool:
 	return false
 
 ## Floating damage number: white, gold for a crit, with the zone for head hits.
-func damage_number(point: Vector3, amount: int, crit: bool, zone: String) -> void:
-	var label := World.label(world, ("%d!" if crit else "%d") % amount + ("  HEAD" if zone == "head" else ""), point + Vector3(0, 0.15, 0), 64 if crit else 48, World.GOLD if crit else Color("dadada"))
+func damage_number(point: Vector3, amount: int, crit: bool, zone: String, attacker: String = "") -> void:
+	var value := ("%d!" if crit else "%d") % amount + ("  HEAD" if zone == "head" else "")
+	var shadow := not attacker.is_empty()
+	var label := World.label(world, "SHADOW  " + value if shadow else value, point + Vector3(0, 0.15, 0), 33 if shadow else (64 if crit else 48), Color("e3caff") if shadow else (World.GOLD if crit else Color("dadada")))
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
 	var tween := label.create_tween().set_parallel()

@@ -18,6 +18,7 @@ var controls: Label
 var overlay: ColorRect
 var body: VBoxContainer
 var page_title: Label
+var close_button: Button
 var stat_labels: Dictionary = {}
 var stat_buttons: Dictionary = {}
 ## Weapon id -> its Equip button on the Armory page.
@@ -27,6 +28,8 @@ var low_hp: Panel
 ## The desktop HUD box (top left): outlined System glass around the title and bars.
 var hud_panel: PanelContainer
 var toast_left: float = 0.0
+var shadow_notice: Label
+var shadow_notice_left := 0.0
 var enemy_one: OptionButton
 var enemy_two: OptionButton
 var speed_choice: OptionButton
@@ -122,6 +125,12 @@ func _ready() -> void:
 	toast_label.offset_top = 155
 	toast_label.offset_bottom = 215
 	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	shadow_notice = toast_label.duplicate() as Label
+	add_child(shadow_notice)
+	shadow_notice.offset_top = 217
+	shadow_notice.offset_bottom = 265
+	shadow_notice.add_theme_color_override("font_color", Color("e3caff"))
+	shadow_notice.hide()
 	controls = Label.new()
 	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	controls.add_theme_font_size_override("font_size", 15)
@@ -164,7 +173,7 @@ func _ready() -> void:
 	stack.add_child(heading)
 	page_title = text(heading, "SYSTEM", 28, BLUE)
 	page_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button(heading, "Close", func(): action.emit("close", null))
+	close_button = button(heading, "Close", func(): action.emit("close", null))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -241,6 +250,7 @@ func xr_help() -> String:
 func show_page(id: String) -> void:
 	page = id
 	overlay.visible = not id.is_empty()
+	close_button.visible = id not in ["checkpoint_title", "new_game_confirm"]
 	for child in body.get_children():
 		body.remove_child(child)
 		child.queue_free()
@@ -249,7 +259,22 @@ func show_page(id: String) -> void:
 	armory_buttons.clear()
 	points_label = null
 	fps_label = null
+	if game.room == "shadow_drill" and id == "pause":
+		page_title.text = "SHADOW TRAINING"
+		button(body, "Resume drill", func(): action.emit("close", null))
+		button(body, "Leave drill / return to hub", func(): action.emit("hub", null))
+		return
 	match id:
+		"checkpoint_title":
+			page_title.text = "AWAKENING"
+			paragraph("Resume your hunt from the last cleared gate.")
+			button(body, "Continue", func(): action.emit("continue_game", null))
+			button(body, "New Game", func(): action.emit("confirm_new_game", null))
+		"new_game_confirm":
+			page_title.text = "START A NEW HUNT?"
+			paragraph("Your previous checkpoint stays available until you clear a gate and return to the hub in the new game.")
+			button(body, "Start New Game", func(): action.emit("new_game", null))
+			button(body, "Back", func(): action.emit("cancel_new_game", null))
 		"welcome", "pause":
 			page_title.text = "AWAKENING" if id == "welcome" else "SYSTEM / PAUSED"
 			paragraph("Open a gate from the pause menu." if game.room == "hub" else "Review your stats, change weapons, or resume the hunt.")
@@ -263,6 +288,8 @@ func show_page(id: String) -> void:
 					button(body, "Begin daily workout", func(): action.emit("workout", null))
 				if Progress.workout_state != "active":
 					button(body, "Training", func(): action.emit("training", null))
+					if not game.xr_enabled:
+						button(body, "Shadow Training", func(): action.emit("shadow_drill", null))
 				else:
 					button(body, "Abandon workout / enter Penalty Zone", func(): action.emit("abandon", null))
 			elif game.room == "training":
@@ -396,8 +423,9 @@ func enemy_selector(optional: bool) -> OptionButton:
 func refresh_stats() -> void:
 	if status == null:
 		return
-	status.text = "LV %02d  /  RANK %s  /  %s" % [PlayerStats.level, PlayerStats.rank, "MAX" if PlayerStats.level == 50 else "%d / %d XP" % [PlayerStats.xp, PlayerStats.xp_cost()]]
-	var values := {"HP": [PlayerStats.hp, PlayerStats.max_hp()], "MP": [PlayerStats.mp, PlayerStats.max_mp()], "FATIGUE": [PlayerStats.fatigue, 100.0]}
+	var stats: Node = game.combat_stats()
+	status.text = "PRACTICE RESOURCES" if game.room == "shadow_drill" else "LV %02d  /  RANK %s  /  %s" % [stats.level, stats.rank, "MAX" if stats.level == 50 else "%d / %d XP" % [stats.xp, stats.xp_cost()]]
+	var values := {"HP": [stats.hp, stats.max_hp()], "MP": [stats.mp, stats.max_mp()], "FATIGUE": [stats.fatigue, 100.0]}
 	for kind: String in values:
 		resources[kind].max_value = values[kind][1]
 		resources[kind].value = values[kind][0]
@@ -407,15 +435,21 @@ func refresh_stats() -> void:
 	for stat: String in stat_labels:
 		stat_labels[stat].text = "%s   %d" % [stat, PlayerStats.stats[stat]]
 		stat_buttons[stat].disabled = PlayerStats.points <= 0
-	low_hp.visible = PlayerStats.hp < PlayerStats.max_hp() * 0.3
+	low_hp.visible = stats.hp < stats.max_hp() * 0.3
 
 func notify(message: String) -> void:
 	toast_label.text = message
 	toast_left = 5.0
 
+func notify_shadow(message: String) -> void:
+	shadow_notice.text = message
+	shadow_notice_left = 5.0
+
 func update_view(delta: float) -> void:
 	if is_instance_valid(fps_label):
 		fps_label.text = "FPS %d" % Engine.get_frames_per_second()
+	shadow_notice_left = maxf(0.0, shadow_notice_left - delta)
+	shadow_notice.visible = shadow_notice_left > 0.0 and not game.menu_open
 	toast_left = maxf(0.0, toast_left - delta)
 	toast_label.visible = toast_left > 0.0 and not game.boss_tag_showing()  # the boss tag takes the top of the view
 	debug_indicator.text = ("TEST STATE MODIFIED  /  " if game.test_modified else "") + ("SIMULATED XR" if game.simulated_xr else ("OPENXR" if game.xr_enabled else "KEYBOARD + MOUSE"))
@@ -446,6 +480,11 @@ func update_view(delta: float) -> void:
 	elif game.room == "warren":
 		var left: int = game.encounter.queue.size() + game.encounter.active
 		prompt.text = ("%s\n%d ENEMIES LEFT" % [game.encounter.title(), left]) if game.encounter.running else "GATE CLEARED\nWALK INTO THE EXIT PORTAL"
+	elif game.room == "shadow_drill":
+		context.text = "SHADOW TRAINING"
+		prompt.text = game.shadow_drill.instruction(game.drill_corpse_available())
+		controls.text = "Practice resources only   /   Esc to pause or leave"
+		objective.text = ""
 	elif game.is_campaign_gate():
 		prompt.text = game.warren_prompt()
 		if game.xr_enabled and not game.encounter.running:

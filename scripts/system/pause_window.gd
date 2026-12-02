@@ -6,8 +6,8 @@ extends SystemWindow
 
 signal chosen(id: String)
 
-const WINDOW_SIZE := Vector2(0.5, 0.62)
-const WINDOW_PIXELS := Vector2i(600, 744)
+const WINDOW_SIZE := Vector2(0.5, 0.7)
+const WINDOW_PIXELS := Vector2i(600, 840)
 ## Row id, label and the small hint shown at the right edge.
 const ROWS := [
 	["resume", "RESUME", ""],
@@ -73,6 +73,24 @@ func set_armory(on: bool) -> void:
 	mark_dirty()
 
 
+var _drill_row: Button
+
+## Samaii's shadow command practice: keyboard only, at home.
+func set_drill(on: bool) -> void:
+	if on == (_drill_row != null):
+		return
+	if on:
+		_drill_row = row_button(_layout, "SHADOW DRILL", "", false)
+		_drill_row.pressed.connect(func(): chosen.emit("drill"))
+		_layout.move_child(_drill_row, _layout.get_child_count() - 2)
+		SystemStyle.no_wrap(_drill_row)
+	else:
+		_layout.remove_child(_drill_row)
+		_drill_row.queue_free()
+		_drill_row = null
+	mark_dirty()
+
+
 func set_gate(mode: String) -> void:
 	if _leave_row:
 		_layout.remove_child(_leave_row)
@@ -85,7 +103,7 @@ func set_gate(mode: String) -> void:
 		SystemStyle.no_wrap(_leave_row)
 	elif mode != "":
 		var sealed := mode == "sealed"
-		_leave_row = row_button(_layout, "LEAVE GATE (SEALED)" if sealed else "LEAVE GATE", "", false)
+		_leave_row = row_button(_layout, "LEAVE GATE (SEALED)" if sealed else ("LEAVE DRILL" if mode == "drill" else "LEAVE GATE"), "", false)
 		_leave_row.disabled = sealed
 		_leave_row.pressed.connect(func(): chosen.emit("leave_gate"))
 		_layout.move_child(_leave_row, _layout.get_child_count() - 2)  # before QUIT TO TITLE

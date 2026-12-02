@@ -147,6 +147,7 @@ func _open() -> void:
 	pause_window.set_xr(game.xr_enabled)
 	pause_window.set_gate(_gate_mode())
 	pause_window.set_armory(game.room == "hub")
+	pause_window.set_drill(game.room == "hub" and not game.xr_enabled)
 	_set_quest_visible(false)
 	_place(pause_window)
 	_hold_ui()
@@ -212,11 +213,14 @@ func back() -> void:
 	(gate_board if was == "gates" else settings_window).close()
 	pause_window.set_gate(_gate_mode())
 	pause_window.set_armory(game.room == "hub")
+	pause_window.set_drill(game.room == "hub" and not game.xr_enabled)
 	_place(pause_window)
 
 
 ## The LEAVE GATE row: only in a gate, and sealed in a red one until its boss dies.
 func _gate_mode() -> String:
+	if game.room == "shadow_drill":
+		return "drill"
 	if not game.in_gate_room():
 		return "board" if game.can_choose_gate() else ""
 	return "sealed" if game.sealed_gate() else "leave"
@@ -230,6 +234,7 @@ func _on_row(id: String) -> void:
 		"settings": open_settings()
 		"gates": open_gates()
 		"armory": game.handle_ui("armory", null)
+		"drill": game.handle_ui("shadow_drill", null)
 		"tips": game.handle_ui("tips", null)
 		"quit": game.handle_ui("quit_to_title", null)
 

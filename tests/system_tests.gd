@@ -4080,7 +4080,7 @@ func test_pause_menu() -> void:
 	check(game.ui.body.get_child_count() > 0, "Rocky's flat page is still built for his tests")
 	var rows_now: Array = win_texts(pd.pause_window)
 	rows_now.erase("OPEN A GATE")
-	check(rows_now == ["RESUME", "STATUS", "SETTINGS", "TIPS", "ARMORY", "QUIT TO TITLE"], "Pause rows at home: RESUME, STATUS, SETTINGS, TIPS, (OPEN A GATE), ARMORY, QUIT TO TITLE")
+	check(rows_now == ["RESUME", "STATUS", "SETTINGS", "TIPS", "ARMORY", "SHADOW DRILL", "QUIT TO TITLE"], "Pause rows at home: RESUME, STATUS, SETTINGS, TIPS, (OPEN A GATE), ARMORY, SHADOW DRILL, QUIT TO TITLE")
 	var headers: Array = pd.pause_window.content.find_children("Header", "BoxContainer", true, false)
 	check(headers.size() == 1 and headers[0].find_children("*", "Label", true, false)[-1].text == "PAUSED", "The header says PAUSED")
 	check(pd.pause_window.content.find_children("HeaderIcon", "Control", true, false).size() == 1, "The header carries the ! icon")
@@ -7262,6 +7262,17 @@ func test_campaign_from_board() -> void:
 	var game = await new_game()
 	game.opening.dismiss_now()
 	game.opening.tutorial_done = true
+	progress.portals_open = false
+	game.set_menu("pause")
+	var pause_layout: Control = game.pause.pause_window._layout
+	check(pause_layout.get_combined_minimum_size().y <= game.pause.pause_window.content.size.y - 40.0, "Pause: every row fits with OPEN A GATE, ARMORY and SHADOW DRILL")
+	game.pause._on_row("drill")
+	check(game.room == "shadow_drill" and not game.menu_open, "Drill: the pause row starts Samaii's shadow drill")
+	game.set_menu("pause")
+	var leave_drill := button_named(game.pause.pause_window, "LEAVE DRILL")
+	check(leave_drill != null, "Drill: pause has LEAVE DRILL")
+	if leave_drill: leave_drill.pressed.emit()
+	check(game.room == "hub", "Drill: LEAVE DRILL goes home")
 	progress.portals_open = false
 	game.set_menu("pause")
 	game.pause.open_gates()

@@ -17,6 +17,10 @@ var target: CharacterBody3D
 var cooldown := 0.0
 var model: Node3D
 var animation: AnimationPlayer
+var target_marker: Label3D
+
+func display_name() -> String:
+	return enemy_type.capitalize() + " Shadow"
 
 func configure(type: String) -> void:
 	enemy_type = type
@@ -32,12 +36,28 @@ func configure(type: String) -> void:
 	aura.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	for visual in model.find_children("*", "MeshInstance3D", true, false):
 		visual.material_overlay = aura
-	var title := World.label(self, type.capitalize() + " Shadow", Vector3(0, 1.65, 0), 18, Color("c49cff"))
+	var title := World.label(self, display_name(), Vector3(0, 1.65, 0), 18, Color("c49cff"))
 	title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	title.pixel_size = 0.003
+	title.visibility_range_begin = 1.2
 
 func set_order(value: String, enemy: CharacterBody3D = null) -> void:
+	if order == value and target == enemy:
+		return
+	if is_instance_valid(target_marker):
+		target_marker.hide()
+		target_marker.queue_free()
+	target_marker = null
 	order = value
 	target = enemy
+	if order == "Attack" and is_instance_valid(target):
+		target_marker = World.label(target, "▼ TARGET", Vector3(0, target.body_height + 0.75, 0), 19, Color("e3caff"))
+		target_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		target_marker.pixel_size = 0.0035
+
+func _exit_tree() -> void:
+	if is_instance_valid(target_marker):
+		target_marker.queue_free()
 
 func advance(delta: float, player: Node3D, waypoint: Vector3 = Vector3.INF) -> void:
 	cooldown = maxf(0.0, cooldown - delta)
@@ -52,10 +72,11 @@ func advance(delta: float, player: Node3D, waypoint: Vector3 = Vector3.INF) -> v
 		if order == "Attack" and offset.length() <= stop_range and _clear_path(destination):
 			if cooldown <= 0.0:
 				cooldown = 1.0
+				var victim := target
 				_play(&"attack")
 				if enemy_type == "spitter":
-					_spit_effect(target.global_position + Vector3.UP * 0.7)
-				struck.emit(target, PROFILES[enemy_type].damage)
+					_spit_effect(victim.global_position + Vector3.UP * 0.7)
+				struck.emit(victim, PROFILES[enemy_type].damage)
 		elif offset.length() > stop_range or not _clear_path(destination):
 			if not _clear_path(destination) and waypoint.is_finite():
 				offset = waypoint - global_position

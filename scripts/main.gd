@@ -17,6 +17,8 @@ const ArmoryRack = preload("res://scripts/armory_rack.gd")
 const ManaArrow = preload("res://scripts/mana_arrow.gd")
 const WarrenRecap = preload("res://scenes/warren_recap.tscn")
 const ShadowExtraction = preload("res://scripts/shadow_extraction.gd")
+const ShadowCompanion = preload("res://scenes/shadow_companion.tscn")
+const ShadowRules = preload("res://scripts/shadow_companion.gd")
 ## Added to an enemy's body radius when checking whether a mana arrow hit it.
 const ARROW_RADIUS := 0.03
 const XR_PANEL_SIZE := Vector2(1.0, 0.5625)
@@ -75,6 +77,8 @@ var player_light: OmniLight3D
 var encounter := Encounter.new()
 var warren_recap: Label
 var shadow_extraction: Node3D
+var companion: CharacterBody3D
+var selected_shadow := ""
 var rng := RandomNumberGenerator.new()
 ## Rank of the gate being played; sets kill XP (E x1, D x3).
 var gate_rank: String = "E"
@@ -201,6 +205,8 @@ func apply_room_mood(kind: String) -> void:
 		player_light.visible = dungeon
 
 func change_room(kind: String) -> void:
+	companion = null
+	selected_shadow = ""
 	warren_recap.clear_run()
 	shadow_extraction = null
 	clear_enemies()
@@ -286,6 +292,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if menu_open or xr_enabled:
 		return
+	for id in ["shadow_select", "shadow_summon", "shadow_attack", "shadow_regroup", "shadow_hold"]:
+		if room == "warren" and event.is_action_pressed(id):
+			handle_shadow_command(id)
+			get_viewport().set_input_as_handled()
+			return
 	for id in ["interact", "health_potion", "mana_potion", "tonic_potion", "squat", "punch_left", "punch_right", "attack", "block"]:
 		if event.is_action_pressed(id):
 			handle_intent(id)
@@ -489,6 +500,8 @@ func simulate(delta: float) -> void:
 	elif Rules.attack_active(player.swing_heavy, player.swing_time) and not swing_hit:
 		swing_hit = true
 		desktop_hit()
+	if is_instance_valid(companion) and not PlayerStats.dead:
+		companion.advance(delta, player)
 	if PlayerStats.hp < PlayerStats.max_hp() * 0.3 and now >= heart_at:
 		heart_at = now + 0.85
 		audio.play_cue("heart")
@@ -626,13 +639,15 @@ func hit_enemy(enemy: CharacterBody3D, multiplier: float, point: Vector3 = Vecto
 		ui.notify("THE CHIEFTAIN CALLS FOR HELP")
 
 func kill_enemy(enemy: CharacterBody3D) -> void:
+	if not enemies.has(enemy):
+		return
 	enemies.erase(enemy)
 	enemy.die()
 	penalty.enemy_removed()
 	if room != "warren":
 		return
-	if is_instance_valid(shadow_extraction) and enemy.definition.id == ShadowExtraction.TYPE:
-		shadow_extraction.offer(enemy)
+	if is_instance_valid(shadow_extraction):
+		shadow_extraction.offer(enemy, enemy.definition.id)
 	encounter.enemy_removed()
 	if enemy.definition.id == "chieftain" and (encounter.active > 0 or not encounter.queue.is_empty()):
 		warren_recap.show_boss_defeated()
@@ -643,6 +658,70 @@ func kill_enemy(enemy: CharacterBody3D) -> void:
 	for kind in Rules.roll_drops(rng, enemy.definition.boss):
 		if PlayerStats.add_potion(kind) > 0:
 			ui.notify("%s potion found" % kind.capitalize())
+
+func selected_shadow_type() -> String:
+	if selected_shadow in Progress.stored_shadow_types:
+		return selected_shadow
+	for type: String in ShadowRules.TYPES:
+		if type in Progress.stored_shadow_types:
+			return type
+	return ""
+
+func shadow_controls() -> String:
+	var choice := selected_shadow_type().capitalize()
+	var active := "%s / %s" % [companion.enemy_type.capitalize(), companion.order] if is_instance_valid(companion) else "None"
+	return "Shadow: %s  |  Active: %s  |  Q Select   G Summon (10 MP)   Z Attack   X Regroup   C Hold" % [choice if not choice.is_empty() else "None stored", active]
+
+func handle_shadow_command(action: String) -> void:
+	if room != "warren" or menu_open or PlayerStats.dead:
+		return
+	match action:
+		"shadow_select":
+			var types := ShadowRules.TYPES.filter(func(type: String) -> bool: return type in Progress.stored_shadow_types)
+			if types.is_empty():
+				ui.notify("Extract a Goblin or Kobold first.")
+			else:
+				selected_shadow = types[(types.find(selected_shadow_type()) + 1) % types.size()]
+		"shadow_summon":
+			summon_shadow()
+		_:
+			if not is_instance_valid(companion):
+				ui.notify("Summon a shadow first.")
+				return
+			match action:
+				"shadow_attack":
+					var origin: Vector3 = player.camera.global_position
+					var ray := PhysicsRayQueryParameters3D.create(origin, player.camera.to_global(Vector3(0, 0, -15)), 3)
+					var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+					var target: CharacterBody3D = hit.get("collider") as CharacterBody3D
+					if target == null or not enemies.has(target):
+						ui.notify("Aim at a living enemy to order an attack.")
+					else:
+						companion.set_order("Attack", target)
+				"shadow_regroup": companion.set_order("Follow")
+				"shadow_hold": companion.set_order("Hold")
+
+func summon_shadow() -> bool:
+	if room != "warren" or menu_open or PlayerStats.dead:
+		return false
+	var type := selected_shadow_type()
+	if is_instance_valid(companion):
+		ui.notify("A shadow is already active.")
+	elif type.is_empty():
+		ui.notify("Extract a Goblin or Kobold first.")
+	elif not PlayerStats.try_spend_mp(ShadowRules.COST):
+		ui.notify("Summoning requires 10 MP.")
+	else:
+		companion = ShadowCompanion.instantiate()
+		world.add_child(companion)
+		companion.global_position = player.global_position
+		companion.configure(type)
+		companion.struck.connect(func(enemy: CharacterBody3D, damage: float):
+			if enemies.has(enemy): hit_enemy(enemy, 1.0, Vector3.INF, damage)
+		)
+		ui.notify("%s Shadow summoned  /  10 MP" % type.capitalize())
+		return true
+	return false
 
 ## Floating damage number: white, gold for a crit, with the zone for head hits.
 func damage_number(point: Vector3, amount: int, crit: bool, zone: String) -> void:

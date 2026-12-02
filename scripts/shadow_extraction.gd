@@ -11,7 +11,10 @@ const HOLD_SECONDS := 0.5
 const LIFT_METERS := 0.4
 const MAX_ATTEMPTS := 3
 const GOBLIN_CHANCE := 0.60
-const TYPE := "goblin"
+const PROFILES := {
+	"goblin": {"name": "Goblin", "chance": GOBLIN_CHANCE},
+	"kobold": {"name": "Kobold", "chance": 0.60},
+}
 
 var rng := RandomNumberGenerator.new()
 var candidates: Array[Dictionary] = []
@@ -21,12 +24,12 @@ var needs_release := true
 var start_height := 0.0
 var xr_mode := false
 
-func offer(corpse: Node3D) -> void:
-	if TYPE in Progress.stored_shadow_types:
+func offer(corpse: Node3D, enemy_type: String) -> void:
+	if not PROFILES.has(enemy_type) or enemy_type in Progress.stored_shadow_types:
 		return
 	var marker := World.label(corpse, "", Vector3(0, 0.45, 0), 16, Color("c49cff"))
 	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	candidates.append({"marker": marker, "timer": get_tree().create_timer(Rules.BODY_STAYS), "attempts": 0})
+	candidates.append({"type": enemy_type, "marker": marker, "timer": get_tree().create_timer(Rules.BODY_STAYS), "attempts": 0})
 	_update_marker(candidates.back(), false)
 
 func cancel_hold() -> void:
@@ -35,18 +38,13 @@ func cancel_hold() -> void:
 	needs_release = true
 
 func _prune_candidates() -> void:
-	if TYPE in Progress.stored_shadow_types:
-		for candidate in candidates:
-			if is_instance_valid(candidate.marker):
-				candidate.marker.hide()
-		candidates.clear()
-		cancel_hold()
-		return
 	for index in range(candidates.size() - 1, -1, -1):
 		var candidate := candidates[index]
 		if not is_instance_valid(candidate.marker):
 			candidates.remove_at(index)
-		elif candidate.timer.time_left <= 0.0:
+		elif candidate.timer.time_left <= 0.0 or candidate.type in Progress.stored_shadow_types:
+			if candidate.marker == target:
+				cancel_hold()
 			candidate.marker.hide()
 			candidates.remove_at(index)
 
@@ -129,10 +127,10 @@ func _start_lift(hand: Node3D) -> void:
 
 func _attempt(candidate: Dictionary) -> void:
 	candidate.attempts += 1
-	if rng.randf() < GOBLIN_CHANCE:
-		Progress.register_stored_shadow_type(TYPE)
+	if rng.randf() < float(PROFILES[candidate.type].chance):
+		Progress.register_stored_shadow_type(candidate.type)
 		candidate.marker.hide()
-		feedback.emit("Goblin shadow stored. See Training in the hub.")
+		feedback.emit("%s shadow stored. See Training in the hub." % PROFILES[candidate.type].name)
 	elif candidate.attempts >= MAX_ATTEMPTS:
 		feedback.emit("Extraction failed. No attempts left on this corpse.")
 	else:
@@ -147,7 +145,7 @@ func _update_marker(candidate: Dictionary, aiming: bool) -> void:
 	marker.no_depth_test = aiming
 	var remaining: float = candidate.timer.time_left
 	var input_hint := "Left grip + trigger, then lift" if xr_mode else "Hold F to extract"
-	marker.text = "%s  /  %.1f s" % [input_hint, remaining]
+	marker.text = "%s  /  %s  /  %.1f s" % [PROFILES[candidate.type].name, input_hint, remaining]
 	if xr_mode and marker == target:
 		marker.text = "Lift your left hand  /  %.1f s" % remaining
 	elif aiming and held > 0.0:

@@ -54,7 +54,9 @@ Progress lasts for the current launch. F1 > **Reset entire session** restores th
 | 1 / 2 / 3 | Health potion / mana potion / Fatigue tonic |
 | Esc | Pause; Training in hub, Abandon during workout, Leave in training |
 | F1 | Debug test panel |
-| Hold F while aiming at a fallen Warren Goblin | Attempt Shadow Extraction (keyboard prototype) |
+| Hold F while aiming at a fallen Warren Goblin or Kobold | Attempt Shadow Extraction |
+| Q / G | Select a stored shadow / summon it for 10 MP in the Warren |
+| Z / X / C | Order the active shadow to attack the living enemy under the crosshair / regroup / hold |
 
 The pause and status menus freeze gameplay. Close them to resume healing, recovery, workout beats, and enemy attacks. Move the mouse to aim the dagger at enemies. Training enemies and the player are invulnerable; normal Fatigue rules still apply.
 
@@ -74,7 +76,9 @@ Test actions display **TEST STATE MODIFIED**. Portal lights reflect progression;
 
 ## Warren Shadow Extraction
 
-After defeating a regular Goblin in the Warren, aim at its purple marker from within 3 m and hold F for half a second. On Quest, with your left hand free, reach over the marker, squeeze left grip and trigger, and lift your hand 40 cm within half a second. The marker counts down the corpse's six-second window. Each corpse allows three attempts, with a 60% success chance each. Release the inputs between tries. A successful extraction stores one Goblin shadow for the session and displays it in the hub's Training menu. Summoning and commands are follow-up work.
+After defeating a regular Goblin or Kobold in the Warren, aim at its purple marker from within 3 m and hold F for half a second. On Quest, with your left hand free, reach over the marker, squeeze left grip and trigger, and lift your hand 40 cm within half a second. Each corpse has six seconds and three attempts, with a 60% success chance each. Release the inputs between tries. One of each type can be stored for the session, and both appear in the hub's Training menu.
+
+In the keyboard Warren, Q cycles stored shadows and G summons the selected type for 10 MP. Only one shadow can be active. The Goblin fights close and the Kobold has longer spear reach. Aim at a living enemy and press Z to attack, press X to regroup, or press C to hold. The HUD shows the current order. The active shadow is dismissed on death or exit. Quest extraction uses the same storage rules, with companion commands currently available through keyboard and mouse.
 
 ## Weapons
 

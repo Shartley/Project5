@@ -357,6 +357,10 @@ func update_view(delta: float) -> void:
 	objective.text = "LOW HP!  /  " if low_hp.visible else ""
 	objective.text += "SPRINT / DASH LOCKED" if PlayerStats.exhausted else "%d STAT POINTS AVAILABLE" % PlayerStats.points
 	controls.text = "WASD Move   Shift Sprint   LMB Attack (hold: draw bow)   RMB Parry/Block   Space Dash\nTab Status   1/2/3 Potions   Esc Pause   F1 Test Controls"
+	var show_shadow_controls: bool = game.room == "warren" and not game.xr_enabled
+	controls.offset_top = -85 if show_shadow_controls else -65
+	if show_shadow_controls:
+		controls.text += "\n" + game.shadow_controls()
 	if game.workout.active:
 		var key: String = "SPACE / SQUAT" if game.workout.action() == "squat" else "J or K / PUNCH"
 		var until: float = maxf(0.0, game.workout.next_beat - game.workout.elapsed)

@@ -26,11 +26,13 @@ func _initialize() -> void:
 	test_encounter()
 	await test_scene()
 	await test_warren_recap()
+	await test_shadow_companion()
 	await test_forgiving_aim()
 	test_weapons()
 	await test_weapon_damage()
 	await test_vr_swings()
 	await test_vr_extraction()
+	await test_vr_extraction("kobold")
 	await test_enemy_weapon_follows_club()
 	await test_weapon_points_along_aim()
 	await test_vr_bow()
@@ -184,6 +186,80 @@ func test_warren_recap() -> void:
 	game.finish_warren()
 	check(stats.owned_weapons == first_rewards and progress.cleared_gates == ["warren"], "Replay keeps the first clear rewards without granting them again")
 	check(not game.warren_recap.text.contains("Armory unlocked"), "Replay recap shows only newly earned rewards")
+	game.queue_free()
+	await process_frame
+
+
+func test_shadow_companion() -> void:
+	var game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	game.set_physics_process(false)
+	await process_frame
+	var progress = root.get_node("Progress")
+	var stats = root.get_node("PlayerStats")
+	progress.reset()
+	stats.reset()
+	game.change_room("warren")
+	check(not game.summon_shadow() and stats.mp == 20, "Empty storage cannot charge MP")
+	var extractor = game.shadow_extraction
+	for type in ["goblin", "kobold", "kobold"]:
+		var corpse = game.spawn_enemy(type, Vector3(0, 0, 5.5), false)
+		game.hit_enemy(corpse, 10.0)
+	var goblin: Dictionary = extractor.candidates[0]
+	var kobold: Dictionary = extractor.candidates[1]
+	var expired: Dictionary = extractor.candidates[2]
+	expired.timer.time_left = 0.0
+	extractor._prune_candidates()
+	check(extractor.candidates.size() == 2 and not expired.marker.visible, "One corpse can expire independently")
+	var probe := RandomNumberGenerator.new()
+	for seed_value in range(100):
+		probe.seed = seed_value
+		if probe.randf() >= 0.60 and probe.randf() < 0.60 and probe.randf() < 0.60:
+			extractor.rng.seed = seed_value
+			break
+	extractor._attempt(goblin)
+	check(goblin.attempts == 1 and kobold.attempts == 0, "An attempt affects only its own corpse")
+	extractor._attempt(goblin)
+	extractor._prune_candidates()
+	check(progress.stored_shadow_types == ["goblin"] and extractor.candidates == [kobold], "Storing Goblin leaves Kobold eligible")
+	extractor._attempt(kobold)
+	progress.register_stored_shadow_type("kobold")
+	check(progress.stored_shadow_types == ["goblin", "kobold"], "Both types store once")
+	game.handle_shadow_command("shadow_select")
+	check(game.selected_shadow_type() == "kobold", "Cycling selects the stored Kobold")
+	stats.mp = 9.0
+	check(not game.summon_shadow() and stats.mp == 9.0, "Failed summon leaves MP alone")
+	stats.mp = 20.0
+	check(game.summon_shadow() and game.companion.enemy_type == "kobold" and stats.mp == 10.0, "Selected Kobold spawns for 10 MP")
+	check(not game.summon_shadow() and stats.mp == 10.0, "Repeat summon cannot charge MP")
+	game.handle_shadow_command("shadow_hold")
+	game.player.camera.rotation.y = PI
+	game.handle_shadow_command("shadow_attack")
+	check(game.companion.order == "Hold", "A missed target preserves the previous order")
+	var enemy = game.spawn_enemy("chieftain", Vector3(0, 0, 5.1), false)
+	enemy.hp = 1
+	game.encounter.active = 1
+	await physics_frame
+	stats.xp = 0
+	var potions: int = stats.potions.health
+	game.companion.set_order("Attack", enemy)
+	game.companion.advance(TICK, game.player)
+	var kill_xp: int = stats.xp
+	game.hit_enemy(enemy, 10.0)
+	check(enemy.state == "dying" and kill_xp > 0 and stats.xp == kill_xp and game.encounter.active == 0, "Kobold hits from spear range and the kill counts once")
+	check(stats.potions.health == mini(potions + 2, stats.POTION_CAPS.health), "Companion kill grants the existing boss loot once")
+	game.handle_shadow_command("shadow_regroup")
+	check(game.companion.order == "Follow", "Regroup clears the attack order")
+	var dismissed = game.companion
+	game.change_room("hub")
+	await process_frame
+	check(not is_instance_valid(dismissed) and progress.stored_shadow_types.size() == 2, "Leaving dismisses the companion and keeps storage")
+	game.change_room("warren")
+	stats.mp = 20.0
+	game.summon_shadow()
+	game.on_death()
+	await process_frame
+	check(game.room == "hub" and not is_instance_valid(game.companion), "Death dismisses the active companion")
 	game.queue_free()
 	await process_frame
 
@@ -371,14 +447,14 @@ func test_vr_swings() -> void:
 	await process_frame
 
 
-func test_vr_extraction() -> void:
+func test_vr_extraction(type: String = "goblin") -> void:
 	var progress = root.get_node("Progress")
 	progress.reset()
 	root.get_node("PlayerStats").reset()
 	var game = await make_xr_game()
 	game.change_room("warren")
 	game.player.place_at(Vector3(0, 0.05, 0))
-	var goblin = game.spawn_enemy("goblin", Vector3(-0.25, 0, -0.6), false)
+	var goblin = game.spawn_enemy(type, Vector3(-0.25, 0, -0.6), false)
 	game.hit_enemy(goblin, 10.0)
 	var extractor = game.shadow_extraction
 	var probe := RandomNumberGenerator.new()
@@ -396,7 +472,7 @@ func test_vr_extraction() -> void:
 	extraction_tick(game, hand + Vector3.UP * 0.2, 1.0, 1.0)
 	check(progress.stored_shadow_types.is_empty(), "A short lift does not extract a shadow")
 	extraction_tick(game, hand + Vector3.UP * 0.45, 1.0, 1.0)
-	check(progress.stored_shadow_types == ["goblin"], "Left grip and trigger with a tracked lift store the Goblin")
+	check(progress.stored_shadow_types == [type], "Left grip and trigger with a tracked lift store the " + type)
 	game.queue_free()
 	await process_frame
 

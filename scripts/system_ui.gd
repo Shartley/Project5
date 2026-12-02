@@ -372,8 +372,7 @@ func update_view(delta: float) -> void:
 	elif game.room == "penalty":
 		prompt.text = "SURVIVE  %02d:%02d\n%d / 4 CENTIPEDES" % [int(180 - game.penalty.elapsed) / 60, int(180 - game.penalty.elapsed) % 60, game.penalty.alive]
 	elif game.room == "warren":
-		var left: int = game.encounter.queue.size() + game.encounter.active
-		prompt.text = ("%s\n%d ENEMIES LEFT" % [game.encounter.title(), left]) if game.encounter.running else "Walk through the marked portal to return to the hub"
+		prompt.text = game.warren_prompt()
 		if game.xr_enabled and not game.encounter.running:
 			prompt.text = game.warren_recap.text + "\n" + prompt.text
 	else:

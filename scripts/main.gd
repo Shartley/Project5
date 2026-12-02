@@ -19,6 +19,7 @@ const WarrenRecap = preload("res://scenes/warren_recap.tscn")
 const ShadowExtraction = preload("res://scripts/shadow_extraction.gd")
 const ShadowCompanion = preload("res://scenes/shadow_companion.tscn")
 const ShadowRules = preload("res://scripts/shadow_companion.gd")
+const WarrenGate = preload("res://scripts/warren_gate.gd")
 ## Added to an enemy's body radius when checking whether a mana arrow hit it.
 const ARROW_RADIUS := 0.03
 const XR_PANEL_SIZE := Vector2(1.0, 0.5625)
@@ -78,6 +79,7 @@ var encounter := Encounter.new()
 var warren_recap: Label
 var shadow_extraction: Node3D
 var companion: CharacterBody3D
+var warren_gate: Node3D
 var selected_shadow := ""
 var rng := RandomNumberGenerator.new()
 ## Rank of the gate being played; sets kill XP (E x1, D x3).
@@ -147,7 +149,11 @@ func _ready() -> void:
 	penalty.spawn_requested.connect(spawn_centipede)
 	encounter.spawn_requested.connect(spawn_from_dark)
 	encounter.wave_started.connect(func(_index: int, title: String): ui.notify("GOBLIN WARREN  /  %s" % title); audio.play_cue("warning"))
-	encounter.wave_cleared.connect(func(_index: int, title: String): ui.notify("%s CLEARED" % title); audio.play_cue("good"))
+	encounter.wave_cleared.connect(func(index: int, title: String):
+		if is_instance_valid(warren_gate): warren_gate.room_cleared(index)
+		ui.notify("%s CLEARED" % title)
+		audio.play_cue("good")
+	)
 	encounter.cleared.connect(finish_warren)
 	penalty.finished.connect(func(): finish_penalty(true))
 	practice.round_completed.connect(func(_perfect: int, _total: int, enemy_type: String):
@@ -206,6 +212,7 @@ func apply_room_mood(kind: String) -> void:
 
 func change_room(kind: String) -> void:
 	companion = null
+	warren_gate = null
 	selected_shadow = ""
 	warren_recap.clear_run()
 	shadow_extraction = null
@@ -218,11 +225,21 @@ func change_room(kind: String) -> void:
 	world = World.new()
 	world.name = "Content"
 	add_child(world)
-	world.build(kind)
+	if kind == "warren":
+		warren_gate = WarrenGate.new()
+		world.add_child(warren_gate)
+		warren_gate.build()
+		world.exit_portal = warren_gate.exit_portal
+		warren_gate.shortcut_requested.connect(func(destination: Vector3):
+			if not menu_open and not PlayerStats.dead:
+				call_deferred("take_warren_shortcut", warren_gate, destination)
+		)
+	else:
+		world.build(kind)
 	apply_room_mood(kind)
 	world.set_portal_open(Progress.portals_open)
 	player.in_hub = kind == "hub"
-	player.place_at(Vector3(0, 0.05, 1.9 if kind == "hub" else (7.5 if kind == "warren" else 2.5)))
+	player.place_at(WarrenGate.ENTRY if kind == "warren" else Vector3(0, 0.05, 1.9 if kind == "hub" else 2.5))
 	if kind == "hub" and is_instance_valid(world.portal):
 		var entrance: Area3D = world.portal.get_node("EnterArea")
 		entrance.collision_mask = 4  # the player rig's layer
@@ -491,7 +508,12 @@ func simulate(delta: float) -> void:
 			audio.play_cue("beat")
 		if xr_enabled: sample_xr_workout()
 	penalty.advance(delta)
-	if room == "warren": encounter.advance(delta)
+	if room == "warren":
+		var player_z: float = player.camera.global_position.z
+		if warren_gate.visit(player_z):
+			ui.notify("Antechamber shortcut unlocked. The Chieftain's Hall is open.")
+		if warren_gate.can_advance(encounter.wave, player_z):
+			encounter.advance(delta)
 	if pending_return: return
 	update_enemies(delta)
 	update_arrows(delta)
@@ -501,7 +523,8 @@ func simulate(delta: float) -> void:
 		swing_hit = true
 		desktop_hit()
 	if is_instance_valid(companion) and not PlayerStats.dead:
-		companion.advance(delta, player)
+		var destination: Vector3 = companion.target.global_position if is_instance_valid(companion.target) else player.global_position
+		companion.advance(delta, player, warren_gate.waypoint(companion.global_position, destination))
 	if PlayerStats.hp < PlayerStats.max_hp() * 0.3 and now >= heart_at:
 		heart_at = now + 0.85
 		audio.play_cue("heart")
@@ -760,9 +783,31 @@ func spark(point: Vector3, crit: bool) -> void:
 
 ## The encounter asks for the next enemy: it appears at the dark far end of the room and walks in.
 func spawn_from_dark(enemy_type: String, slot: int) -> void:
-	var lanes := [-6.0, 2.0, -2.0, 6.0]
-	var enemy := spawn_enemy(enemy_type, Vector3(lanes[slot % lanes.size()] + rng.randf_range(-0.8, 0.8), 0.0, -9.0), false)
+	var point: Vector3 = warren_gate.spawn_point(encounter.wave, slot)
+	point.x += rng.randf_range(-0.5, 0.5)
+	var enemy := spawn_enemy(enemy_type, point, false)
 	enemy.ready_at = now + 1.5
+
+func take_warren_shortcut(gate: Node3D, destination: Vector3) -> void:
+	if gate != warren_gate or not is_instance_valid(gate) or menu_open or PlayerStats.dead:
+		return
+	player.place_at(destination)
+	if is_instance_valid(companion):
+		companion.global_position = destination + Vector3.LEFT * 0.65
+		companion.velocity = Vector3.ZERO
+		companion.set_order("Follow")
+
+func warren_prompt() -> String:
+	if not encounter.running:
+		return "Walk through the marked portal to return to the hub"
+	if warren_gate.entered_wave < encounter.wave:
+		match encounter.wave:
+			0: return "Safe entrance\nWalk through the doorway to the First Burrow"
+			1: return "First Burrow cleared\nContinue to the Second Burrow"
+			2:
+				return "Enter the Chieftain's Hall" if warren_gate.shortcut_open else "Enter the antechamber to unlock the shortcut"
+	var left := encounter.queue.size() + encounter.active
+	return "%s\n%d ENEMIES LEFT" % [encounter.title(), left]
 
 ## Looses a mana arrow from the Mana Bow if there is enough MP. Its tip starts at `origin`;
 ## `fraction` is how far the string was drawn (0 to 1), which sets speed and damage.

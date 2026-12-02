@@ -27,6 +27,7 @@ func _initialize() -> void:
 	await test_scene()
 	await test_warren_recap()
 	await test_shadow_companion()
+	await test_warren_rooms()
 	await test_forgiving_aim()
 	test_weapons()
 	await test_weapon_damage()
@@ -260,6 +261,49 @@ func test_shadow_companion() -> void:
 	game.on_death()
 	await process_frame
 	check(game.room == "hub" and not is_instance_valid(game.companion), "Death dismisses the active companion")
+	game.queue_free()
+	await process_frame
+
+
+func test_warren_rooms() -> void:
+	var game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	game.set_physics_process(false)
+	await process_frame
+	var stats = root.get_node("PlayerStats")
+	var progress = root.get_node("Progress")
+	progress.reset()
+	stats.reset()
+	game.change_room("warren")
+	var gate = game.warren_gate
+	game.simulate(TICK)
+	check(gate.entered_wave == -1 and game.enemies.is_empty(), "Safe entrance does not start combat")
+	check(is_instance_valid(gate.doors[1]) and is_instance_valid(gate.doors[2]) and is_instance_valid(gate.doors[3]), "Later doors are sealed")
+	for wave in [0, 1]:
+		game.player.place_at(Vector3(0, 0.05, 2.0 if wave == 0 else -8.0))
+		game.simulate(TICK)
+		check(gate.entered_wave == wave, "Crossing the doorway starts burrow %d" % (wave + 1))
+		for i in range(8):
+			if game.encounter.wave != wave: break
+			game.encounter.advance(4.0)
+			for enemy in game.enemies.duplicate():
+				game.hit_enemy(enemy, 100.0)
+		check(not is_instance_valid(gate.doors[wave + 1]), "Clearing the roster opens the next door")
+	check(not gate.shortcut_open and is_instance_valid(gate.doors[3]), "Boss door and shortcut wait for antechamber entry")
+	game.player.place_at(Vector3(0, 0.05, -18.0))
+	game.simulate(TICK)
+	check(gate.shortcut_open and gate.shortcuts[0].visible and not is_instance_valid(gate.doors[3]), "Antechamber unlocks both shortcut ends and the boss door")
+	progress.register_stored_shadow_type("kobold")
+	game.summon_shadow()
+	game.handle_shadow_command("shadow_hold")
+	game.player.place_at(gate.shortcuts[1].global_position + Vector3.UP * 0.05)
+	for i in range(6):
+		await physics_frame
+		if game.player.global_position.z > 0.0: break
+	check(game.player.global_position.z > 0.0 and game.companion.global_position.distance_to(game.player.global_position) < 1.0 and game.companion.order == "Follow", "Using the shortcut brings the companion and regroups it")
+	game.change_room("hub")
+	game.change_room("warren")
+	check(game.warren_gate.entered_wave == -1 and not game.warren_gate.shortcut_open and is_instance_valid(game.warren_gate.doors[1]), "Re-entry resets doors, waves and shortcut")
 	game.queue_free()
 	await process_frame
 

@@ -1,0 +1,154 @@
+extends Node3D
+## Each marker is a child of its corpse and disappears with the combat despawn.
+
+signal feedback(message: String)
+
+const World = preload("res://scripts/world_builder.gd")
+const Rules = preload("res://scripts/models/combat_rules.gd")
+const RANGE := 3.0
+const AIM_RADIUS := 0.55
+const HOLD_SECONDS := 0.5
+const LIFT_METERS := 0.4
+const MAX_ATTEMPTS := 3
+const GOBLIN_CHANCE := 0.60
+const TYPE := "goblin"
+
+var rng := RandomNumberGenerator.new()
+var candidates: Array[Dictionary] = []
+var target: Label3D
+var held := 0.0
+var needs_release := true
+var start_height := 0.0
+var xr_mode := false
+
+func offer(corpse: Node3D) -> void:
+	if TYPE in Progress.stored_shadow_types:
+		return
+	var marker := World.label(corpse, "", Vector3(0, 0.45, 0), 16, Color("c49cff"))
+	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	candidates.append({"marker": marker, "timer": get_tree().create_timer(Rules.BODY_STAYS), "attempts": 0})
+	_update_marker(candidates.back(), false)
+
+func cancel_hold() -> void:
+	target = null
+	held = 0.0
+	needs_release = true
+
+func _prune_candidates() -> void:
+	if TYPE in Progress.stored_shadow_types:
+		for candidate in candidates:
+			if is_instance_valid(candidate.marker):
+				candidate.marker.hide()
+		candidates.clear()
+		cancel_hold()
+		return
+	for index in range(candidates.size() - 1, -1, -1):
+		var candidate := candidates[index]
+		if not is_instance_valid(candidate.marker):
+			candidates.remove_at(index)
+		elif candidate.timer.time_left <= 0.0:
+			candidate.marker.hide()
+			candidates.remove_at(index)
+
+func advance(delta: float, camera: Camera3D, pressing: bool, enabled: bool) -> void:
+	_prune_candidates()
+	var selected: Dictionary = {}
+	var nearest := RANGE
+	var origin := camera.global_position
+	var forward := -camera.global_basis.z
+	for candidate in candidates:
+		var marker: Label3D = candidate.marker
+		var offset := marker.global_position - origin
+		var depth := offset.dot(forward)
+		if not enabled or candidate.attempts >= MAX_ATTEMPTS or depth <= 0.0 or depth >= nearest:
+			continue
+		if offset.length() > RANGE or (offset - forward * depth).length() > AIM_RADIUS:
+			continue
+		var ray := PhysicsRayQueryParameters3D.create(origin, marker.global_position, 1)
+		if get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+			selected = candidate
+			nearest = depth
+	var next_target: Label3D = selected.get("marker")
+	if target != next_target:
+		held = 0.0
+		target = next_target
+	if not enabled:
+		cancel_hold()
+	elif not pressing:
+		held = 0.0
+		needs_release = false
+	elif not needs_release and is_instance_valid(target):
+		held += delta
+		if held >= HOLD_SECONDS:
+			_attempt(selected)
+			cancel_hold()
+	for candidate in candidates:
+		_update_marker(candidate, candidate == selected)
+
+func advance_xr(delta: float, hand: Node3D, squeezing: bool, enabled: bool) -> void:
+	_prune_candidates()
+	if not enabled:
+		cancel_hold()
+	elif not squeezing:
+		cancel_hold()
+		needs_release = false
+	elif not needs_release:
+		var selected: Dictionary = {}
+		for candidate in candidates:
+			if candidate.marker == target:
+				selected = candidate
+				break
+		if selected.is_empty():
+			if held == 0.0:
+				_start_lift(hand)
+			else:
+				cancel_hold()
+		else:
+			held += delta
+			if held > HOLD_SECONDS:
+				feedback.emit("Lift faster. Release grip and trigger to retry.")
+				cancel_hold()
+			elif hand.position.y - start_height >= LIFT_METERS:
+				_attempt(selected)
+				cancel_hold()
+	for candidate in candidates:
+		_update_marker(candidate, false)
+
+func _start_lift(hand: Node3D) -> void:
+	var nearest := AIM_RADIUS
+	for candidate in candidates:
+		var offset: Vector3 = hand.global_position - candidate.marker.global_position
+		var distance := offset.length()
+		if candidate.attempts < MAX_ATTEMPTS and offset.y >= -0.15 and distance < nearest:
+			nearest = distance
+			target = candidate.marker
+	if is_instance_valid(target):
+		start_height = hand.position.y
+	else:
+		cancel_hold()
+
+func _attempt(candidate: Dictionary) -> void:
+	candidate.attempts += 1
+	if rng.randf() < GOBLIN_CHANCE:
+		Progress.register_stored_shadow_type(TYPE)
+		candidate.marker.hide()
+		feedback.emit("Goblin shadow stored. See Training in the hub.")
+	elif candidate.attempts >= MAX_ATTEMPTS:
+		feedback.emit("Extraction failed. No attempts left on this corpse.")
+	else:
+		feedback.emit("Extraction failed. Release grip and trigger to retry." if xr_mode else "Extraction failed. Release F and hold again to retry.")
+
+func _update_marker(candidate: Dictionary, aiming: bool) -> void:
+	var marker: Label3D = candidate.marker
+	if candidate.attempts >= MAX_ATTEMPTS:
+		marker.hide()
+		return
+	# Keep the aiming prompt readable over the corpse once the wall check passes.
+	marker.no_depth_test = aiming
+	var remaining: float = candidate.timer.time_left
+	var input_hint := "Left grip + trigger, then lift" if xr_mode else "Hold F to extract"
+	marker.text = "%s  /  %.1f s" % [input_hint, remaining]
+	if xr_mode and marker == target:
+		marker.text = "Lift your left hand  /  %.1f s" % remaining
+	elif aiming and held > 0.0:
+		marker.text += "\nExtracting %d%%" % mini(100, int(100.0 * held / HOLD_SECONDS))

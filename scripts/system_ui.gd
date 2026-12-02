@@ -460,7 +460,7 @@ func update_view(delta: float) -> void:
 	objective.text += "SPRINT / DASH LOCKED" if PlayerStats.exhausted else "%d STAT POINTS AVAILABLE" % PlayerStats.points
 	controls.visible = game.room != "tutorial" and game.room != "practice"
 	controls.text = "WASD Move   Mouse/Arrows Look   Shift Sprint   LMB Attack (hold: draw bow)   RMB/R Parry/Block   Space Dash\nTab Status   Esc Pause   F1 Test Controls"
-	var show_shadow_controls: bool = game.is_campaign_gate() and not game.xr_enabled
+	var show_shadow_controls: bool = (game.is_campaign_gate() or game.room == "warren") and not game.xr_enabled
 	controls.offset_top = -85 if show_shadow_controls else -65
 	if show_shadow_controls:
 		controls.text += "\n" + game.shadow_controls()

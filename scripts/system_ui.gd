@@ -18,6 +18,7 @@ var controls: Label
 var overlay: ColorRect
 var body: VBoxContainer
 var page_title: Label
+var close_button: Button
 var stat_labels: Dictionary = {}
 var stat_buttons: Dictionary = {}
 ## Weapon id -> its Equip button on the Armory page.
@@ -146,7 +147,7 @@ func _ready() -> void:
 	stack.add_child(heading)
 	page_title = text(heading, "SYSTEM", 28, BLUE)
 	page_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button(heading, "Close", func(): action.emit("close", null))
+	close_button = button(heading, "Close", func(): action.emit("close", null))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -212,6 +213,7 @@ func button(parent: Node, title: String, callback: Callable) -> Button:
 func show_page(id: String) -> void:
 	page = id
 	overlay.visible = not id.is_empty()
+	close_button.visible = id not in ["checkpoint_title", "new_game_confirm"]
 	for child in body.get_children():
 		body.remove_child(child)
 		child.queue_free()
@@ -225,6 +227,16 @@ func show_page(id: String) -> void:
 		button(body, "Leave drill / return to hub", func(): action.emit("hub", null))
 		return
 	match id:
+		"checkpoint_title":
+			page_title.text = "AWAKENING"
+			paragraph("Resume your hunt from the last cleared gate.")
+			button(body, "Continue", func(): action.emit("continue_game", null))
+			button(body, "New Game", func(): action.emit("confirm_new_game", null))
+		"new_game_confirm":
+			page_title.text = "START A NEW HUNT?"
+			paragraph("Your previous checkpoint stays available until you clear a gate and return to the hub in the new game.")
+			button(body, "Start New Game", func(): action.emit("new_game", null))
+			button(body, "Back", func(): action.emit("cancel_new_game", null))
 		"welcome", "pause":
 			page_title.text = "AWAKENING" if id == "welcome" else "SYSTEM / PAUSED"
 			paragraph(game.hub_objective() if game.room == "hub" else "Review your stats, change weapons, or resume the hunt.")

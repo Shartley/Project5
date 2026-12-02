@@ -18,6 +18,7 @@ const ManaArrow = preload("res://scripts/mana_arrow.gd")
 const WarrenRecap = preload("res://scenes/warren_recap.tscn")
 const ShadowExtraction = preload("res://scripts/shadow_extraction.gd")
 const ShadowDrill = preload("res://scripts/shadow_drill.gd")
+const HubCheckpoint = preload("res://scripts/hub_checkpoint.gd")
 const ShadowCompanion = preload("res://scenes/shadow_companion.tscn")
 const ShadowRules = preload("res://scripts/shadow_companion.gd")
 const Campaign = preload("res://scripts/campaign.gd")
@@ -86,6 +87,8 @@ var warren_gate: Node3D
 var hub_gate_sign: Label3D
 var shadow_order_taught := false
 var selected_shadow := ""
+var checkpoint := HubCheckpoint.new()
+var checkpoint_writes_allowed := false
 var rng := RandomNumberGenerator.new()
 ## Rank of the gate being played; sets kill XP (E x1, D x3).
 var gate_rank: String = "E"
@@ -166,7 +169,7 @@ func _ready() -> void:
 		ui.notify(practice.last_report)
 	)
 	change_room("hub")
-	set_menu("welcome")
+	set_menu("welcome" if checkpoint.read().is_empty() else "checkpoint_title")
 	if not xr_error.is_empty():
 		ui.notify(xr_error)
 	if "--smoke" in args:
@@ -335,6 +338,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		handle_intent("attack_release")
 
 func handle_intent(id: String) -> void:
+	if ui.page in ["new_game_confirm", "checkpoint_title"]:
+		if id == "pause_game" and ui.page == "new_game_confirm":
+			set_menu("checkpoint_title")
+		return
 	if is_instance_valid(shadow_drill):
 		if id == "interact" and not menu_open and shadow_drill.step == ShadowDrill.Step.EXTRACT and not drill_corpse_available():
 			retry_shadow_drill()
@@ -343,7 +350,9 @@ func handle_intent(id: String) -> void:
 		if id != "pause_game" and shadow_drill.step != ShadowDrill.Step.DEFEAT:
 			return
 	match id:
-		"pause_game": set_menu("pause" if OS.has_feature("web") else ("" if menu_open else "pause"))
+		"pause_game":
+			if ui.page == "welcome": begin_new_campaign()
+			else: set_menu("pause" if OS.has_feature("web") else ("" if menu_open else "pause"))
 		"stats": set_menu("" if ui.page == "stats" else "stats")
 		"test_panel":
 			if OS.is_debug_build(): set_menu("" if ui.page == "debug" else "debug")
@@ -383,8 +392,14 @@ func handle_ui(id: String, payload: Variant) -> void:
 	if is_instance_valid(shadow_drill) and id not in ["close", "hub"]:
 		return
 	match id:
+		"continue_game": continue_campaign()
+		"confirm_new_game": set_menu("new_game_confirm")
+		"cancel_new_game": set_menu("checkpoint_title")
+		"new_game": begin_new_campaign()
 		"shadow_drill": start_shadow_drill()
-		"close": set_menu("")
+		"close":
+			if ui.page == "welcome": begin_new_campaign()
+			elif ui.page not in ["checkpoint_title", "new_game_confirm"]: set_menu("")
 		"stats": set_menu("stats")
 		"armory": set_menu("armory")
 		"equip": equip_weapon(payload)
@@ -401,7 +416,11 @@ func handle_ui(id: String, payload: Variant) -> void:
 			clear_enemies()
 			set_menu("training")
 		"start_training": start_training(payload.types, payload.speed)
-		"hub": change_room("hub")
+		"hub":
+			if is_campaign_gate() and world.exit_portal.active:
+				leave_cleared_gate(room)
+			else:
+				change_room("hub")
 		"enter_gate": enter_gate(str(payload))
 		"warren": enter_gate("warren")
 		"potion":
@@ -415,6 +434,8 @@ func handle_ui(id: String, payload: Variant) -> void:
 			if OS.is_debug_build(): debug_command(payload)
 
 func start_workout() -> void:
+	if ui.page == "welcome" and checkpoint.read().is_empty():
+		checkpoint_writes_allowed = true
 	if xr_enabled and not player.valid_tracking:
 		ui.notify("Restore headset and controller tracking before starting the workout.")
 		return
@@ -1081,10 +1102,38 @@ func leave_cleared_gate(id: String) -> void:
 	if id != room or id not in Progress.cleared_gates:
 		return
 	change_room("hub")
+	var save_failed := checkpoint_writes_allowed and not test_modified and not checkpoint.write(PlayerStats, Progress)
 	if id == "trial":
 		set_menu("victory")
 	else:
 		ui.notify(hub_objective())
+	if save_failed:
+		ui.notify_shadow("Checkpoint could not be saved. Any previous checkpoint is still available.")
+
+func continue_campaign() -> bool:
+	if ui.page not in ["welcome", "checkpoint_title"]:
+		return false
+	if not checkpoint.restore(PlayerStats, Progress):
+		set_menu("welcome")
+		ui.notify("No valid checkpoint can be loaded.")
+		return false
+	checkpoint_writes_allowed = true
+	change_room("hub")
+	ui.notify("Checkpoint loaded. " + hub_objective())
+	return true
+
+func begin_new_campaign() -> void:
+	if ui.page not in ["welcome", "new_game_confirm"]:
+		return
+	if ui.page != "new_game_confirm" and not checkpoint.read().is_empty():
+		set_menu("new_game_confirm")
+		return
+	checkpoint_writes_allowed = true
+	test_modified = false
+	change_room("hub")
+	PlayerStats.reset()
+	Progress.reset()
+	shadow_order_taught = false
 
 func _on_hub_portal_entered(body: Node3D) -> void:
 	if body == player and room == "hub" and Progress.portals_open and not menu_open:

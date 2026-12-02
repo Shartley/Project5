@@ -15,3 +15,5 @@ android/build/build/
 android/build/.gradle/
 android/build/.cxx/
 android/build/src/main/assets/
+android/build/libs/debug/*.aar
+android/build/libs/release/*.aar

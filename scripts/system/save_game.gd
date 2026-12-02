@@ -150,7 +150,7 @@ static func load_into(settings: GameSettings) -> Dictionary:
 	# A run that was in progress is not restored: the day's quest is simply available again.
 	p.workout_state = "available" if new_day else (workout if workout in WORKOUT_STATES else "available")
 	p.portals_open = false if new_day else (cf.get_value("progress", "portals_open", false) == true)
-	p.cleared_gates.assign(_strings(cf.get_value("progress", "cleared_gates", []), ["warren", "nest"]))
+	p.cleared_gates.assign(_strings(cf.get_value("progress", "cleared_gates", []), ["warren", "nest", "trial"]))
 	p.unlocked_types.assign(_strings(cf.get_value("progress", "unlocked_types", []), []))
 	if "goblin" not in p.unlocked_types:
 		p.unlocked_types.append("goblin")

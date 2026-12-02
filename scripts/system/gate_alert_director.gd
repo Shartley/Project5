@@ -67,7 +67,7 @@ func advance(_delta: float) -> void:
 	if Progress.portals_open and not shown and not pending:
 		pending = true
 	if showing():
-		if game.room == "warren":
+		if game.in_gate_room():
 			dismiss()  # walking into the gate counts as having read the alert
 		elif not _clear(false):
 			_interrupt()
@@ -126,7 +126,7 @@ func _open() -> void:
 	window.follow_up_deg = 0.0
 	window.follow_left_deg = 0.0
 	window.follow_distance = Follow.distance_for(game.xr_enabled)
-	window.show_alert(game.current_gate()["rank"])
+	window.show_alert(game.current_gate()["rank"], str(game.current_gate().get("campaign", "")))
 	window.open(_head())
 
 

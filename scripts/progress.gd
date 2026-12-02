@@ -75,14 +75,20 @@ func resolve_penalty(survived: bool) -> bool:
 	return true
 
 func register_gate_clear(gate_id: String) -> void:
-	if gate_id in cleared_gates or gate_id not in ["warren", "nest"]:
+	if gate_id in cleared_gates or gate_id not in ["warren", "nest", "trial"]:
+		return
+	if gate_id == "trial" and "nest" not in cleared_gates:
 		return
 	cleared_gates.append(gate_id)
-	var types: Array = ["kobold", "goblin", "chieftain"] if gate_id == "warren" else ["lizardman", "spitter", "kasaka"]
+	var types: Array = {
+		"warren": ["kobold", "goblin", "chieftain"],
+		"nest": ["lizardman", "spitter", "kasaka"],
+		"trial": [],
+	}[gate_id]
 	for enemy_type: String in types:
 		if enemy_type not in unlocked_types:
 			unlocked_types.append(enemy_type)
-	stats_service.set_rank("C" if "nest" in cleared_gates else "D")
+	stats_service.set_rank("S" if "trial" in cleared_gates else ("C" if "nest" in cleared_gates else "D"))
 	if gate_id == "warren":
 		var granted: Array[String] = []
 		for weapon_id: String in Weapons.WARREN_REWARDS:

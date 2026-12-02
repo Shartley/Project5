@@ -4,6 +4,7 @@ extends SystemWindow
 ## it and one above (marked DANGER), each with its rank, name and level. Picking one opens it on your wall.
 
 signal picked(rank: String)
+signal campaign_picked(id: String)
 signal back_pressed
 
 const WINDOW_SIZE := Vector2(0.5, 0.62)
@@ -12,6 +13,9 @@ const LEVELS := {"E": 1, "D": 5, "C": 10, "B": 15, "A": 20, "S": 30}
 
 var _layout: VBoxContainer
 var _rows: Array[Button] = []
+## Samaii's campaign gates, under the ranked ones.
+var campaign_rows: Array[Button] = []
+const Campaign = preload("res://scripts/campaign.gd")
 
 
 func _init() -> void:
@@ -50,7 +54,7 @@ static func label_for(rank: String, player_rank: String) -> String:
 	return "Rank %s  ·  Lv %d+%s" % [rank, int(LEVELS[rank]), "  ·  DANGER" if danger else ""]
 
 
-func show_options(player_rank: String) -> void:
+func show_options(player_rank: String, progress: Node = null) -> void:
 	for b in _rows:
 		_layout.remove_child(b)
 		b.queue_free()
@@ -63,6 +67,19 @@ func show_options(player_rank: String) -> void:
 		_layout.move_child(b, at)
 		at += 1
 		_rows.append(b)
+	for b in campaign_rows:
+		_layout.remove_child(b)
+		b.queue_free()
+	campaign_rows.clear()
+	for id: String in Campaign.ORDER:
+		var open := progress == null or Campaign.unlocked(id, progress)
+		var b := PauseWindow.row_button(_layout, "%s%s" % [Campaign.GATES[id].name, "" if open else "  ·  LOCKED"], "", false)
+		b.disabled = not open
+		var picked_id := id
+		b.pressed.connect(func(): campaign_picked.emit(picked_id))
+		_layout.move_child(b, at)
+		at += 1
+		campaign_rows.append(b)
 	SystemStyle.no_wrap(_layout)
 	mark_dirty()
 

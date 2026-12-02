@@ -59,7 +59,7 @@ func _exit_tree() -> void:
 ## pages directly and so skips the opening.
 static func scripted_run() -> bool:
 	for a in OS.get_cmdline_args():
-		if a.ends_with("visual_playtest.gd"):
+		if a.ends_with("visual_playtest.gd") or a.ends_with("campaign_playtest.gd"):
 			return true
 	return false
 

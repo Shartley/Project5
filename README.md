@@ -1,6 +1,6 @@
 # Project5
 
-Godot **4.7.2** project using the **Compatibility** renderer. Rocky's desktop slice is playable: Player Stats, workout, Penalty Zone, and Practice Mode. On Meta Quest 3/3S you swing real swords: hold the right grip and swing, and choose your weapon in the **Armory**. Quest support has passed simulated-controller tests and runs over Quest Link; it still needs headset acceptance testing.
+Godot **4.7.2** project using the **Compatibility** renderer. The desktop campaign connects the daily workout, Goblin Warren, Kasaka's Nest, and the Final Rank Challenge. Practice Mode and the optional Penalty Zone are available from the hub. On Meta Quest 3/3S you swing real swords: hold the right grip and swing, and choose your weapon in the **Armory**. Quest support has passed simulated-controller tests and runs over Quest Link; it still needs headset acceptance testing.
 
 ## Play in a browser
 
@@ -54,6 +54,9 @@ Progress lasts for the current launch. F1 > **Reset entire session** restores th
 | 1 / 2 / 3 | Health potion / mana potion / Fatigue tonic |
 | Esc | Pause; Training in hub, Abandon during workout, Leave in training |
 | F1 | Debug test panel |
+| Hold F while aiming at a fallen Warren Goblin or Kobold | Attempt Shadow Extraction |
+| Q / G | Select a stored shadow / summon it for 10 MP in the Warren |
+| Z / X / C | Order the active shadow to attack the living enemy under the crosshair / regroup / hold |
 
 The pause and status menus freeze gameplay. Close them to resume healing, recovery, workout beats, and enemy attacks. Move the mouse to aim the dagger at enemies. Training enemies and the player are invulnerable; normal Fatigue rules still apply.
 
@@ -74,9 +77,38 @@ The pause and status menus freeze gameplay. Close them to resume healing, recove
 
 11. **System notices:** a level-up shows a small LEVEL UP window (level, points, HP restored) and clearing the warren shows GATE CLEARED, off to the side of your view; they have no buttons, fade after a few seconds, and wait while a menu, the opening or another System window is up.
 
+12. **Campaign Goblin Warren:** at home, pause > **OPEN A GATE** > Goblin Warren, then walk into the gate. From the safe entrance, walk into the First Burrow (3 Kobolds, 1 Goblin) and clear it to open the Second Burrow (3 Goblins, 2 Kobolds). Enter the antechamber to unlock the two-way shortcut back to the entrance and open the Chieftain's Hall. Each room spawns its enemies one at a time, at most 6 alive and 2 attacking. Enemies circle at 3 m until they get an attack token. Head hits deal ×2, limbs ×0.6, crits ×1.5 (gold numbers); a hit for 25% of max HP staggers; a parry stuns for 1.5 s with 0 armor. Kills give XP × gate rank and can drop potions; bodies stay 6 s. At half HP the Chieftain winds up faster and calls 2 Kobolds once. Clearing the boss registers the gate clear (Rank D) and opens an exit portal home. Pause > Leave gate / return to hub returns early. Re-entering the Warren resets its doors, encounters, and shortcut.
+
 8. **Weapons:** Esc > **Armory**. Equip the Iron Shortsword, enter Training and attack: the toast shows 12 damage instead of the dagger's 10. F1 > **Simulate Warren clear** grants the Steel Dagger and Knight's Longsword; they stay refused until Strength is 12 and 14 (F1 > +5 stat points, then Tab > +). F1 > **Unlock all weapons** skips the Warren.
 
 Test actions display **TEST STATE MODIFIED**. Portal lights reflect progression; full dungeon travel is reserved for Samaii's integration.
+
+## Campaign walkthrough
+
+1. At home, pause > **OPEN A GATE**. The campaign gates are listed under the ranked ones; the Goblin Warren is always open.
+2. Clear the Goblin Warren. Extract a regular Goblin or Kobold if you want a companion. Take the marked exit to return to the hub.
+3. Kasaka's Nest is now unlocked on the gate board. Its first chamber mixes close-range Lizardmen with Spitters. Send a close-range shadow after a Spitter while you occupy the guard, or command a Kobold to strike from spear range. Keep the doorway and stone cover between you and ranged opponents while regrouping. Clear both rooms, unlock the shortcut, defeat Kasaka, and exit to the hub.
+4. Pick the Final Rank Challenge on the gate board. Defeat the mixed roster and the Chieftain's reinforcements, then walk through the exit to see the S-rank victory screen. Cleared gates stay on the gate board.
+
+Defeat returns you to the hub. It resets the current gate and dismisses the active companion. XP, equipment, cleared gates, rank, and stored shadow types carry forward. Progress is saved; a gate in progress is not.
+
+## Campaign Shadow Extraction
+
+After defeating an eligible monster, aim at its purple marker from within 3 m and hold F for half a second. On Quest, with your left hand free, reach over the marker, squeeze left grip and trigger, and lift your hand 40 cm within half a second (with one controller: look at the marker and hold grip + trigger). In VR, A summons your shadow, then sends it at the nearest enemy, then calls it back. Each eligible corpse has six seconds and three attempts. Release the inputs between tries. One shadow of each eligible type can be stored for the session. Stored types appear in Training and the summon selector.
+
+| Monster | Extraction | Summon role |
+| --- | --- | --- |
+| Goblin | Eligible. Existing 60% chance. | Close-range club. |
+| Kobold | Eligible. Existing 60% chance. | Longer spear reach. |
+| Lizardman | Eligible. 60% at D rank, 30% below D, 90% above D. | Strong close-range strike. |
+| Spitter | Eligible. 60% at D rank, 30% below D, 90% above D. | Weaker ranged attack with a visible spit cue. |
+| Goblin Chieftain | Boss excluded in this release. | — |
+| Kasaka | Boss excluded in this release. | — |
+| Centipede | Optional Penalty Zone monster, outside the campaign extraction roster. | — |
+
+All eligible shadows cost 10 MP. Lizardman and Spitter summons reuse the reptile model with distinct silhouettes and colors.
+
+In a campaign gate on keyboard, Q cycles stored shadows and G summons the selected type for 10 MP. Only one shadow can be active. The Goblin fights close and the Kobold has longer spear reach. Aim at a living enemy and press Z to attack, press X to regroup, or press C to hold. The HUD shows the current order. The active shadow is dismissed on death or exit. Quest extraction uses the same storage rules, with companion commands currently available through keyboard and mouse.
 
 ## Weapons
 
@@ -112,6 +144,9 @@ godot --headless --xr-mode off --script res://tests/combat_tests.gd
 
 # Rendered game with real keyboard/mouse events and visual captures
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/run.ps1 -Mode VisualTests
+
+# Rendered full campaign from a fresh session, using normal input events
+godot --path . --fixed-fps 60 --xr-mode off --script res://tests/campaign_playtest.gd
 
 # Desktop view with the simulated-XR indicator; replay gestures using F1
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/run.ps1 -Mode SimulatedXR
@@ -184,3 +219,24 @@ The [implementation plan](docs/ROCKY_IMPLEMENTATION_PLAN.md) records the origina
 | Rickey Johnson | [rickeyjohnson](https://github.com/rickeyjohnson) |
 
 **AR on the Quest:** the hub is passthrough, so you stand in your own room; dungeons stay VR. See [docs/how-to-run.md](docs/how-to-run.md#ar-on-the-quest).
+
+## Play in VR on a Meta Quest 3 / 3S
+
+The website is the keyboard-and-mouse version. VR/AR is a separate Android app (an APK) that you install on the headset.
+
+**Once:** turn on Developer Mode for the headset in the Meta Horizon phone app, install Android's `adb` (Android SDK Platform-Tools), connect the headset by USB, put it on and press **Allow**.
+
+**Install an APK someone gave you**
+
+```bash
+adb install -r awakening.apk
+adb shell am start -n org.project5.awakening/com.godot.game.GodotAppLauncher
+```
+
+Or open it in the headset: App Library > Unknown Sources > **Awakening ...**. Set a stationary boundary if you play seated.
+
+**Build it yourself (Mac)**
+
+1. Install Godot 4.7.2 with its export templates, plus the Android SDK and JDK 17, and set both in Godot's Editor Settings.
+2. Two large Godot libraries are not in git (`android/build/libs/debug/*.aar`, `android/build/libs/release/*.aar`; GitHub's limit is 100 MB). Copy both from `android_source.zip` in the Godot 4.7.2 export templates (its `libs/` folder) into `android/build/libs/`.
+3. Run `tools/quest_build.sh`. It builds `exports/awakening-<date>-<commit>.apk` and installs it if a headset is connected.

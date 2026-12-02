@@ -35,6 +35,7 @@ func _ready() -> void:
 	add_child(gate_board)
 	gate_board.back_pressed.connect(back)
 	gate_board.picked.connect(func(rank: String): game.choose_gate(rank))
+	gate_board.campaign_picked.connect(func(id: String): game.choose_campaign(id))
 	for w in [pause_window, settings_window, gate_board]:
 		w.chime = func(): game.audio.play_cue("system_chime", w.global_position)
 
@@ -197,7 +198,7 @@ func open_gates() -> void:
 		return
 	sub = "gates"
 	game.windows.release_pointer()
-	gate_board.show_options(GateRanks.rank_for_level(game.player_level()))
+	gate_board.show_options(GateRanks.rank_for_level(game.player_level()), game.get_node("/root/Progress"))
 	pause_window.close()
 	_place(gate_board)
 

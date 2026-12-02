@@ -16,6 +16,12 @@ const Encounter = preload("res://scripts/models/encounter.gd")
 const Weapons = preload("res://scripts/weapons.gd")
 const ArmoryRack = preload("res://scripts/armory_rack.gd")
 const ManaArrow = preload("res://scripts/mana_arrow.gd")
+const WarrenRecap = preload("res://scenes/warren_recap.tscn")
+const ShadowExtraction = preload("res://scripts/shadow_extraction.gd")
+const ShadowCompanion = preload("res://scenes/shadow_companion.tscn")
+const ShadowRules = preload("res://scripts/shadow_companion.gd")
+const Campaign = preload("res://scripts/campaign.gd")
+const WarrenGate = preload("res://scripts/warren_gate.gd")
 ## Added to an enemy's body radius when checking whether a mana arrow hit it.
 const ARROW_RADIUS := 0.03
 const XR_PANEL_SIZE := Vector2(1.0, 0.5625)
@@ -82,6 +88,12 @@ var gate_run := GateRun.new()
 var job_trial := JobTrial.new()
 var encounter: Encounter = gate_run.encounter
 var settings := GameSettings.new()
+var warren_recap: Label
+var shadow_extraction: Node3D
+var companion: CharacterBody3D
+var warren_gate: Node3D
+var shadow_order_taught := false
+var selected_shadow := ""
 var rng := RandomNumberGenerator.new()
 var daily_quest: DailyQuestDirector
 var opening: OpeningDirector
@@ -162,7 +174,11 @@ func _ready() -> void:
 	PlayerStats.weapon_changed.connect(func(_id: String): player.equip(PlayerStats.weapon()))
 	player.intent.connect(handle_intent)
 	player.arrow_released.connect(fire_arrow)
-	player.recentered.connect(func(): gestures.clear_history(); lunge_samples.clear())
+	player.recentered.connect(func():
+		gestures.clear_history()
+		lunge_samples.clear()
+		if is_instance_valid(shadow_extraction): shadow_extraction.cancel_hold()
+	)
 	audio = Audio.new()
 	add_child(audio)
 	ui = UI.new()
@@ -174,6 +190,8 @@ func _ready() -> void:
 		add_child(canvas)
 		canvas.add_child(ui)
 	ui.action.connect(handle_ui)
+	warren_recap = WarrenRecap.instantiate()
+	ui.add_child(warren_recap)
 	if OS.has_feature("web"):
 		web_input = preload("res://scripts/browser_input.gd").new()
 		add_child(web_input)
@@ -196,10 +214,16 @@ func _ready() -> void:
 	penalty.spawn_requested.connect(spawn_centipede)
 	add_child(gate_run)
 	gate_run.spawn_requested.connect(spawn_from_dark)
-	encounter.wave_started.connect(func(_index: int, title: String): notify("%s  /  %s" % [GateRanks.gate_name(gate_rank).to_upper(), title]); audio.play_cue("warning"))
+	encounter.wave_started.connect(func(_index: int, title: String): notify("%s  /  %s" % [gate_title(), title]); audio.play_cue("warning"))
 	# No potions: every cleared room fills HP and MP at once.
-	encounter.wave_cleared.connect(func(_index: int, title: String): refill(); notify("%s CLEARED  /  HP AND MP RESTORED" % title); audio.play_cue("good"))
+	encounter.wave_cleared.connect(func(index: int, title: String):
+		if is_instance_valid(warren_gate): warren_gate.room_cleared(index)
+		refill()
+		notify("%s CLEARED  /  HP AND MP RESTORED" % title)
+		audio.play_cue("good")
+	)
 	gate_run.finished.connect(finish_warren)
+	encounter.cleared.connect(func(): if is_campaign_gate(): finish_gate())
 	penalty.finished.connect(func(): finish_penalty(true))
 	practice.round_completed.connect(func(_perfect: int, _total: int, enemy_type: String):
 		if not enemy_type.is_empty(): Progress.award_mastery(enemy_type)
@@ -408,6 +432,11 @@ func change_room(kind: String) -> void:
 	gate_rest = GATE_REST if (kind == "hub" and Progress.workout_state == "completed" and not Progress.portals_open) else -1.0
 	if tips: tips.slowmo.force_normal()
 	if daily_quest: daily_quest.close_now()
+	companion = null
+	warren_gate = null
+	selected_shadow = ""
+	warren_recap.clear_run()
+	shadow_extraction = null
 	clear_enemies()
 	gate = null  # it belongs to the room that is about to go
 	arrows.clear()  # they belong to the room being replaced
@@ -418,13 +447,23 @@ func change_room(kind: String) -> void:
 	world = World.new()
 	world.name = "Content"
 	add_child(world)
-	world.build(kind)
+	if is_campaign_gate():
+		warren_gate = WarrenGate.new()
+		world.add_child(warren_gate)
+		warren_gate.build(campaign_id())
+		world.exit_portal = warren_gate.exit_portal
+		warren_gate.shortcut_requested.connect(func(destination: Vector3):
+			if not menu_open and not PlayerStats.dead:
+				call_deferred("take_warren_shortcut", warren_gate, destination)
+		)
+	else:
+		world.build(kind)
 	apply_room_mood(kind)
 	if is_instance_valid(ar): ar.apply(kind)
 	world.set_portal_open(Progress.portals_open)
 	player.in_hub = kind == "hub"
 	var spawn_z: float = {"hub": 1.9, "warren": 7.5, "trial": 7.5, "tutorial": World.RING_FIRST_Z, "practice": 4.0}.get(kind, 2.5)
-	player.place_at(Vector3(0, 0.05, spawn_z))
+	player.place_at(WarrenGate.ENTRY if is_campaign_gate() else Vector3(0, 0.05, spawn_z))
 	if kind == "hub" and is_instance_valid(world.portal):
 		var entrance: Area3D = world.portal.get_node("EnterArea")
 		entrance.collision_mask = 4  # the player rig's layer
@@ -446,6 +485,16 @@ func change_room(kind: String) -> void:
 		gate_run.red = gate_red
 		gate_run.start()
 	shadow_army.enter(self)
+	if is_campaign_gate():
+		gate_rank = Campaign.GATES[campaign_id()].rank
+		encounter.start(Campaign.GATES[campaign_id()].rosters)
+		warren_recap.start_run(Campaign.GATES[campaign_id()].objective)
+		shadow_extraction = ShadowExtraction.new()
+		shadow_extraction.xr_mode = xr_enabled
+		world.add_child(shadow_extraction)
+		shadow_extraction.feedback.connect(notify)
+		if xr_enabled:
+			notify(warren_recap.text)
 	PlayerStats.set_sprinting(false)
 	PlayerStats.set_awake_enemy_count(0)
 	gestures.clear_history()
@@ -477,6 +526,9 @@ func set_menu(id: String) -> void:
 	# Anything else closing Rocky's welcome menu ends the title card at once (the opening starts the temple and the wake with its own state set first).
 	if opening and opening.in_title(): opening.dismiss_now()
 	menu_open = not id.is_empty()
+	warren_recap.visible = is_campaign_gate() and not menu_open
+	if menu_open and is_instance_valid(shadow_extraction):
+		shadow_extraction.cancel_hold()
 	player.controls_enabled = not menu_open
 	PlayerStats.set_sprinting(false)
 	ui.show_page(id)
@@ -525,6 +577,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if menu_open or xr_enabled:
 		return
+	for id in ["shadow_select", "shadow_summon", "shadow_attack", "shadow_regroup", "shadow_hold"]:
+		if is_campaign_gate() and event.is_action_pressed(id):
+			handle_shadow_command(id)
+			get_viewport().set_input_as_handled()
+			return
 	for id in ["interact", "health_potion", "mana_potion", "tonic_potion", "squat", "punch_left", "punch_right", "attack", "block"]:
 		if event.is_action_pressed(id):
 			handle_intent(id)
@@ -556,7 +613,8 @@ func handle_intent(id: String) -> void:
 						if settings.body_moves == "buttons": daily_quest.press_a()  # Buttons mode: A is one rep
 					elif workout.active and settings.body_moves == "buttons":
 						workout.submit(workout.action())  # Buttons mode: each rep is A on the beat
-					elif exit_in_reach(): change_room("hub")
+					elif exit_in_reach(): leave_by_exit()
+					elif is_campaign_gate() and xr_enabled: shadow_button()
 					elif room == "tutorial" and tutorial.press_a(): pass
 					elif room == "tutorial" and tutorial.desktop_pickup(): pass
 					elif room == "hub" and Progress.workout_state == "available" and daily_quest.auto_offer:
@@ -633,6 +691,7 @@ func handle_ui(id: String, payload: Variant) -> void:
 			else: change_room("hub")
 		"warren":
 			if Progress.portals_open: change_room("warren")
+		"enter_gate": choose_campaign(str(payload))
 		"debug":
 			if OS.is_debug_build(): debug_command(payload)
 
@@ -716,8 +775,11 @@ func on_death() -> void:
 		call_deferred("respawn")
 
 func respawn() -> void:
+	var defeated_in := room
 	PlayerStats.restore_after_death()
 	change_room("hub")
+	if defeated_in.begins_with("c_"):
+		notify("Gate reset. XP, weapons, rank and stored shadows kept.")
 
 func start_training(types: Array, speed: float) -> void:
 	if types.is_empty() or types.size() > 2 or speed not in [1.0, 0.75, 0.5]:
@@ -772,6 +834,19 @@ func _physics_process(delta: float) -> void:
 	update_exit(SystemWindow.real_delta())
 	if not menu_open and not pending_return:
 		simulate(delta)
+	if is_instance_valid(shadow_extraction):
+		var enabled: bool = not menu_open and not PlayerStats.dead
+		if xr_enabled:
+			var one_hand: bool = player.one_controller() and not player.hands_active
+			var squeeze: bool = player.xr_float("grip_value", true) > 0.6 and player.xr_float("trigger_value", true) > 0.6
+			shadow_extraction.look_mode = one_hand
+			if one_hand:  # no left hand: look at the marker and hold grip + trigger, like F on the keyboard
+				var hand_left: bool = player.pointer_hand_is_left()
+				var both: bool = player.xr_float("grip_value", hand_left) > 0.6 and player.xr_float("trigger_value", hand_left) > 0.6
+				shadow_extraction.advance(delta, player.camera, both, enabled and player.valid_tracking)
+			else: shadow_extraction.advance_xr(delta, player.left, squeeze, enabled and player.valid_tracking and not player.weapon_is_bow and player.bottle_kind.is_empty())
+		else:
+			shadow_extraction.advance(delta, player.camera, Input.is_action_pressed("extract_shadow"), enabled)
 	if xr_enabled:
 		# A Status opened by an intent in this very tick takes over before anything is drawn: no one-frame flash of Rocky's Stats page.
 		if status != null and ui.page == "stats": status.update_xr(delta)
@@ -800,6 +875,12 @@ func simulate(delta: float) -> void:
 	if room == "warren": gate_run.advance(delta)
 	if room == "trial": job_trial.advance(self, delta)
 	shadow_army.advance(self, delta)
+	if is_campaign_gate():
+		var player_z: float = player.camera.global_position.z
+		if warren_gate.visit(player_z):
+			ui.notify("Antechamber shortcut unlocked. The boss room is open.")
+		if warren_gate.can_advance(encounter.wave, player_z):
+			encounter.advance(delta)
 	if pending_return: return
 	update_enemies(delta)
 	update_orbs(delta)
@@ -810,6 +891,9 @@ func simulate(delta: float) -> void:
 	elif Rules.attack_active(player.swing_heavy, player.swing_time) and not swing_hit:
 		swing_hit = true
 		desktop_hit()
+	if is_instance_valid(companion) and not PlayerStats.dead:
+		var destination: Vector3 = companion.target.global_position if is_instance_valid(companion.target) else player.global_position
+		companion.advance(delta, player, warren_gate.waypoint(companion.global_position, destination))
 	if PlayerStats.hp < PlayerStats.max_hp() * 0.3 and now >= heart_at:
 		heart_at = now + 0.85
 		audio.play_cue("heart")
@@ -827,7 +911,7 @@ func update_enemies(delta: float) -> void:
 				# Without a free attack token an enemy circles at 3 m and asks again every 2 s (GDD 2.2).
 				var wants_attack: bool = room == "training" or (now >= enemy.ready_at and tokens < Rules.ATTACK_TOKENS)
 				enemy.approach(player.camera.global_position, delta, wants_attack)
-				if now >= enemy.ready_at and enemy.global_position.distance_to(target) <= enemy.definition.reach:
+				if now >= enemy.ready_at and enemy.global_position.distance_to(target) <= enemy.definition.reach and gate_attack_visible(enemy):
 					if tokens < Rules.ATTACK_TOKENS:
 						next_attack_id += 1
 						enemy.begin_attack(now, practice.speed if room == "training" else 1.0, next_attack_id, target)
@@ -870,13 +954,13 @@ func resolve_attack(enemy: CharacterBody3D) -> void:
 	player_flat.y = 0.0
 	var delta_position: Vector3 = player_flat - enemy.attack_origin
 	var in_range: bool = attack_connects(enemy, delta_position)
-	var dodged: bool = player.invulnerable > 0.0 or not in_range
+	var dodged: bool = player.invulnerable > 0.0 or not in_range or not gate_attack_visible(enemy)
 	perfect = perfect and not dodged
 	var blocked: bool = player.is_blocking and (xr_block_covers(enemy) if xr_enabled else faces_enemy(enemy))
 	if enemy.is_boss() and tips: tips.done("parry")
 	if tutorial: tutorial.on_attack_resolved(enemy, blocked and not dodged, perfect)
 	if (blocked or perfect) and not dodged: player.flash_shield(perfect)
-	if perfect and room == "warren" and combat_quest.record_parry(): quest_progress()
+	if perfect and (room == "warren" or is_campaign_gate()) and combat_quest.record_parry(): quest_progress()
 	var grade: String = Practice.grade_attempt(enemy.impact_at, window, enemy.attempts, perfect)
 	if room == "training":
 		practice.record(enemy.attack_id, grade)
@@ -982,6 +1066,14 @@ func orb_blocked(from: Vector3, to: Vector3) -> bool:
 	var to_orb := (to - head2)
 	return player.is_blocking and to_orb.length() < 0.9 and forward.dot(to_orb.normalized()) >= 0.5
 
+func gate_attack_visible(enemy: Node3D) -> bool:
+	if not is_campaign_gate():
+		return true
+	var from := enemy.global_position + Vector3.UP * 0.7
+	var to := Vector3(player.camera.global_position.x, from.y, player.camera.global_position.z)
+	var ray := PhysicsRayQueryParameters3D.create(from, to, 1)
+	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
 func desktop_hit() -> void:
 	var from: Vector3 = player.camera.global_position
 	var forward: Vector3 = -player.camera.global_basis.z
@@ -1002,6 +1094,8 @@ func desktop_hit() -> void:
 	var best: CharacterBody3D = null
 	var best_along := INF
 	for enemy in enemies:
+		if not gate_attack_visible(enemy):
+			continue
 		var offset := Vector2(enemy.global_position.x - from.x, enemy.global_position.z - from.z)
 		var along := offset.dot(direction)
 		if along < 0.0 or along > reach + 0.3 or along >= best_along:
@@ -1043,7 +1137,7 @@ func hit_enemy(enemy: CharacterBody3D, multiplier: float, point: Vector3 = Vecto
 	damage_number(point, int(result.dealt), crit, zone)
 	if result.killed:
 		kill_enemy(enemy)
-	elif enemy.definition.id == "chieftain" and not enemy.summoned and enemy.hp <= enemy.definition.health * 0.5 and room == "warren":
+	elif enemy.definition.id == "chieftain" and not enemy.summoned and enemy.hp <= enemy.definition.health * 0.5 and (room == "warren" or is_campaign_gate()):
 		enemy.summoned = true
 		encounter.add_reinforcements(["kobold", "kobold"])
 		notify("THE CHIEFTAIN CALLS FOR HELP")
@@ -1054,19 +1148,93 @@ func shadow_strike(_shadow: Node3D, enemy: CharacterBody3D, damage: float) -> vo
 		hit_enemy(enemy, 1.0, Vector3.INF, damage)
 
 func kill_enemy(enemy: CharacterBody3D) -> void:
+	if not enemies.has(enemy):
+		return
 	enemies.erase(enemy)
 	enemy.die()
 	penalty.enemy_removed()
-	if room != "warren":
+	if room != "warren" and not is_campaign_gate():
 		return
 	if combat_quest.record_kill(enemy.definition.id): quest_progress()
+	if is_instance_valid(shadow_extraction):
+		shadow_extraction.offer(enemy, enemy.definition.id)
 	encounter.enemy_removed()
+	if enemy.definition.id == "chieftain" and (encounter.active > 0 or not encounter.queue.is_empty()):
+		warren_recap.show_boss_defeated()
 	var xp := Rules.kill_xp(enemy.definition.base_xp, gate_rank)
 	if xp > 0:
 		PlayerStats.add_xp(xp)
 		notify("+%d XP" % xp)
 	if enemy.is_boss():
 		arise.offer(enemy.definition.id, enemy.global_position)  # only once the player has a job
+
+func selected_shadow_type() -> String:
+	if selected_shadow in Progress.stored_shadow_types:
+		return selected_shadow
+	for type: String in ShadowRules.TYPES:
+		if type in Progress.stored_shadow_types:
+			return type
+	return ""
+
+func shadow_controls() -> String:
+	var choice := selected_shadow_type().capitalize()
+	var active := "%s / %s" % [companion.enemy_type.capitalize(), companion.order] if is_instance_valid(companion) else "None"
+	return "Shadow: %s  |  Active: %s  |  Q Select   G Summon (10 MP)   Z Attack   X Regroup   C Hold" % [choice if not choice.is_empty() else "None stored", active]
+
+func handle_shadow_command(action: String) -> void:
+	if not is_campaign_gate() or menu_open or PlayerStats.dead:
+		return
+	match action:
+		"shadow_select":
+			var types := ShadowRules.TYPES.filter(func(type: String) -> bool: return type in Progress.stored_shadow_types)
+			if types.is_empty():
+				notify("Extract an eligible monster first.")
+			else:
+				selected_shadow = types[(types.find(selected_shadow_type()) + 1) % types.size()]
+		"shadow_summon":
+			summon_shadow()
+		_:
+			if not is_instance_valid(companion):
+				notify("Summon a shadow first.")
+				return
+			match action:
+				"shadow_attack":
+					var origin: Vector3 = player.camera.global_position
+					var ray := PhysicsRayQueryParameters3D.create(origin, player.camera.to_global(Vector3(0, 0, -15)), 3)
+					var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+					var target: CharacterBody3D = hit.get("collider") as CharacterBody3D
+					if target == null or not enemies.has(target):
+						notify("Aim at a living enemy to order an attack.")
+					else:
+						companion.set_order("Attack", target)
+				"shadow_regroup": companion.set_order("Follow")
+				"shadow_hold": companion.set_order("Hold")
+
+func summon_shadow() -> bool:
+	if not is_campaign_gate() or menu_open or PlayerStats.dead:
+		return false
+	var type := selected_shadow_type()
+	if is_instance_valid(companion):
+		notify("A shadow is already active.")
+	elif type.is_empty():
+		notify("Extract an eligible monster first.")
+	elif not PlayerStats.try_spend_mp(ShadowRules.COST):
+		notify("Summoning requires 10 MP.")
+	else:
+		companion = ShadowCompanion.instantiate()
+		world.add_child(companion)
+		companion.global_position = player.global_position
+		companion.configure(type)
+		companion.struck.connect(func(enemy: CharacterBody3D, damage: float):
+			if enemies.has(enemy): hit_enemy(enemy, 1.0, Vector3.INF, -1.0, damage)
+		)
+		if shadow_order_taught:
+			notify("%s Shadow summoned  /  10 MP" % type.capitalize())
+		else:
+			shadow_order_taught = true
+			notify(("%s summoned. Press A: attack the nearest foe, A again: come back." if xr_enabled else "%s summoned. Aim at a foe: Z attack, X regroup, C hold.") % type.capitalize())
+		return true
+	return false
 
 ## Floating damage number: white, gold for a crit, with the zone for head hits.
 func damage_number(point: Vector3, amount: int, crit: bool, zone: String) -> void:
@@ -1105,12 +1273,63 @@ func spark(point: Vector3, crit: bool) -> void:
 
 ## The encounter asks for the next enemy: it appears at the dark far end of the room and walks in.
 func spawn_from_dark(enemy_type: String, slot: int) -> void:
+	if is_campaign_gate():
+		var point: Vector3 = warren_gate.spawn_point(encounter.wave, slot)
+		point.x += rng.randf_range(-0.5, 0.5)
+		spawn_enemy(enemy_type, point, false).ready_at = now + 1.5
+		return
 	var lanes := [-6.0, 2.0, -2.0, 6.0]
 	var x: float = lanes[slot % lanes.size()] + rng.randf_range(-0.8, 0.8)
 	if enemy_type == gate_run.boss_id: x = 0.0  # the boss walks in down the middle
 	var enemy := spawn_enemy(enemy_type, Vector3(x, 0.0, -9.0), false)
 	enemy.apply_rank(GateRanks.multiplier(gate_rank, gate_red))
 	enemy.ready_at = now + 1.5
+
+func take_warren_shortcut(gate: Node3D, destination: Vector3) -> void:
+	if gate != warren_gate or not is_instance_valid(gate) or menu_open or PlayerStats.dead:
+		return
+	player.place_at(destination)
+	if is_instance_valid(companion):
+		companion.global_position = destination + Vector3.LEFT * 0.65
+		companion.velocity = Vector3.ZERO
+		companion.set_order("Follow")
+
+## VR has no Q/G/Z/X/C: A summons the shadow, then sends it at the nearest enemy, then calls it back.
+func shadow_button() -> void:
+	if not is_instance_valid(companion):
+		summon_shadow()
+		return
+	if companion.order == "Attack":
+		companion.set_order("Follow")
+		notify("Shadow: come back")
+		return
+	var nearest: CharacterBody3D = null
+	for enemy in enemies:
+		if is_instance_valid(enemy) and enemy.state != "dying" and (nearest == null or flat_distance(enemy.global_position, player.global_position) < flat_distance(nearest.global_position, player.global_position)):
+			nearest = enemy
+	if nearest == null: notify("No enemy to attack yet.")
+	else:
+		companion.set_order("Attack", nearest)
+		notify("Shadow: attack")
+
+func warren_prompt() -> String:
+	if not encounter.running:
+		return "Walk through the portal to finish the campaign" if campaign_id() == "trial" else "Walk through the marked portal to return to the hub"
+	if warren_gate.entered_wave < encounter.wave:
+		if campaign_id() == "trial":
+			return "Enter the trial arena and defeat the final roster"
+		if campaign_id() == "nest":
+			match encounter.wave:
+				0: return "Safe entrance\nEnter the Nest Guard room"
+				1: return "Nest Guard defeated\nContinue to the Spitter Den"
+				2: return "Enter Kasaka's lair" if warren_gate.shortcut_open else "Enter the antechamber to unlock Kasaka's lair"
+		match encounter.wave:
+			0: return "Safe entrance\nWalk through the doorway to the First Burrow"
+			1: return "First Burrow cleared\nContinue to the Second Burrow"
+			2:
+				return "Enter the Chieftain's Hall" if warren_gate.shortcut_open else "Enter the antechamber to unlock the shortcut"
+	var left := encounter.queue.size() + encounter.active
+	return "%s\n%d ENEMIES LEFT" % [encounter.title(), left]
 
 ## Looses a mana arrow from the Mana Bow if there is enough MP. Its tip starts at `origin`;
 ## `fraction` is how far the string was drawn (0 to 1), which sets speed and damage.
@@ -1251,7 +1470,7 @@ func sealed_gate() -> bool:
 
 ## The hunter rank follows level (E 1, D 5, C 10, B 15, A 20, S 30), not the first gate clear.
 func sync_rank() -> void:
-	PlayerStats.set_rank(GateRanks.rank_for_level(PlayerStats.level))
+	PlayerStats.set_rank("S" if "trial" in Progress.cleared_gates else GateRanks.rank_for_level(PlayerStats.level))
 
 func finish_warren() -> void:
 	var weapons_before: int = PlayerStats.owned_weapons.size()
@@ -1279,13 +1498,13 @@ func open_exit_portal() -> void:
 		if exit_area == null:
 			return
 		exit_area.collision_mask = 4
-		exit_area.body_entered.connect(func(body: Node3D): if body == player: call_deferred("change_room", "hub"))
+		exit_area.body_entered.connect(func(body: Node3D): if body == player: leave_by_exit.call_deferred())
 		exit_node = exit_area
 		exit_inside = 0.0
 
 ## In a gate's room or the trial arena.
 func in_gate_room() -> bool:
-	return room == "warren" or room == "trial"
+	return room == "warren" or room == "trial" or is_campaign_gate()
 
 ## The job-change alert: the QUEST notice, and the special gate takes the place of any gate at home.
 func announce_job_change() -> void:
@@ -1329,7 +1548,7 @@ func update_exit(delta: float) -> void:
 		exit_inside += delta
 		if exit_inside >= EXIT_STAY:
 			exit_node = null
-			change_room("hub")
+			leave_by_exit()
 	else:
 		exit_inside = 0.0
 
@@ -1431,14 +1650,88 @@ func begin_gate_entry() -> void:
 		return
 	tips.done("enter")
 	gate_transition = GateTransition.new()
-	var destination := "trial" if (is_instance_valid(gate) and gate.trial) else "warren"
+	var destination := "trial" if (is_instance_valid(gate) and gate.trial) else ("c_" + str(gate_info["campaign"]) if gate_info.has("campaign") else "warren")
 	gate_transition.on_swirl_done = func(): change_room(destination)
 	gate_transition.tree_exited.connect(func(): gate_transition = null)
 	player.camera.add_child(gate_transition)
 
+## Samaii's campaign gates (Goblin Warren, Kasaka's Nest, Final Rank Challenge) play in rooms of their own,
+## "c_<id>", next to the ranked gates ("warren") and the job trial ("trial").
+func is_campaign_gate() -> bool:
+	return room.begins_with("c_")
+
+func campaign_id() -> String:
+	return room.trim_prefix("c_") if is_campaign_gate() else ""
+
+func gate_title() -> String:
+	return (Campaign.GATES[campaign_id()].name if is_campaign_gate() else GateRanks.gate_name(gate_rank)).to_upper()
+
+func finish_gate() -> void:
+	if not is_campaign_gate() or world.exit_portal.active:
+		return
+	var id := campaign_id()
+	var weapons_before: Array[String] = PlayerStats.owned_weapons.duplicate()
+	Progress.register_gate_clear(id)
+	sync_rank()
+	if combat_quest.record_gate(): quest_progress()
+	var rewards := PackedStringArray()
+	for weapon_id: String in Weapons.WARREN_REWARDS:
+		if PlayerStats.owns_weapon(weapon_id) and weapon_id not in weapons_before:
+			rewards.append(Weapons.find(weapon_id).display_name)
+	var next: String = "" if "trial" in Progress.cleared_gates else Campaign.GATES[Campaign.next_gate(Progress)].name
+	warren_recap.show_clear(PlayerStats.rank, rewards, next)
+	ui.toast_left = 0.0
+	Progress.portals_open = false
+	gate_info = {}
+	Progress.changed.emit()
+	if gate_alert != null: gate_alert.reset()
+	audio.play_cue("reward")
+	open_exit_portal()
+	var sign := World.label(world.exit_portal, "FINISH TRIAL" if id == "trial" else "EXIT TO HUB", Vector3(0, 2.5, 0.5), 32, Color("b0deff"))
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.pixel_size = 0.008
+	save_game()
+
+func gate_status(id: String) -> String:
+	return Campaign.lock_hint(id) if not Campaign.unlocked(id, Progress) else ""
+
+## Straight in (tests and the flat page's fallback). The gate board goes through choose_campaign.
+func enter_gate(id: String) -> void:
+	if room != "hub" or not Campaign.GATES.has(id):
+		return
+	if not Campaign.unlocked(id, Progress):
+		notify(Campaign.lock_hint(id))
+		return
+	change_room("c_" + id)
+
+## Picked on the gate board: the campaign gate opens on your wall like a ranked one.
+func choose_campaign(id: String) -> void:
+	if not can_choose_gate() or not Campaign.GATES.has(id):
+		return
+	if not Campaign.unlocked(id, Progress):
+		notify(Campaign.lock_hint(id))
+		return
+	gate_info = {"rank": Campaign.GATES[id].rank, "red": false, "announced": false, "campaign": id}
+	gate_rest = -1.0
+	set_menu("")
+	Progress.portals_open = true
+	Progress.changed.emit()
+
+func leave_cleared_gate(id: String) -> void:
+	if id != campaign_id() or id not in Progress.cleared_gates:
+		return
+	change_room("hub")
+	if id == "trial":
+		set_menu("victory")
+
+## The exit portal: home, or the victory page after the Final Rank Challenge.
+func leave_by_exit() -> void:
+	if is_campaign_gate(): leave_cleared_gate(campaign_id())
+	else: change_room("hub")
+
 func _on_hub_portal_entered(body: Node3D) -> void:
 	if body == player and room == "hub" and Progress.portals_open and not menu_open:
-		call_deferred("change_room", "warren")
+		change_room.call_deferred("c_" + str(gate_info["campaign"]) if gate_info.has("campaign") else "warren")
 
 ## True when the player's weapon (guard to tip) touches the enemy's weapon (butt to tip).
 func xr_blade_contact(enemy: CharacterBody3D) -> bool:
@@ -1508,7 +1801,7 @@ func update_xr_combat() -> void:
 			if player.xr_grip and player.right_speed >= 2.0 and now >= enemy.impact_at - PlayerStats.parry_window(Progress.is_mastered(enemy.definition.id)) and now <= enemy.impact_at:
 				enemy.parried = true
 		var key: int = enemy.get_instance_id()
-		if room in ["penalty", "warren", "trial", "tutorial", "practice", "training"] and player.right_speed > 1.5 and now >= float(next_hit_at.get(key, -1.0)):
+		if (is_campaign_gate() or room in ["penalty", "warren", "trial", "tutorial", "practice", "training"]) and player.right_speed > 1.5 and now >= float(next_hit_at.get(key, -1.0)):
 			# Rocky's blade sweep against the body capsule, or (seated, short reach) the blade passing within 0.5 m of the chest.
 			var contact := blade_body_contact(enemy)
 			if not contact.is_finite():
@@ -1527,7 +1820,8 @@ func update_xr_combat() -> void:
 		var movement: Vector3 = player.camera.position - lunge_samples[0].position
 		movement.y = 0
 		if movement.length() >= 0.25:
-			player.dash(PlayerStats)
+			if not is_instance_valid(shadow_extraction) or not is_instance_valid(shadow_extraction.target):
+				player.dash(PlayerStats)
 			lunge_samples.clear()
 
 func sample_xr_workout() -> void:

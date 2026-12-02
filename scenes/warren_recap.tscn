@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/warren_recap.gd" id="1"]
+
+[node name="WarrenRecap" type="Label"]
+visible = false
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -270.0
+offset_right = 270.0
+offset_top = 25.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.69, 0.87, 1, 1)
+theme_override_colors/font_outline_color = Color(0.043, 0.102, 0.18, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 23
+horizontal_alignment = 1
+script = ExtResource("1")

@@ -73,6 +73,7 @@ func _initialize() -> void:
 	await test_gate_board()
 	await test_arrow_look()
 	await test_armory_wiring()
+	await test_campaign_from_board()
 	await test_pause_leave_gate()
 	await test_job_trial()
 	await test_seated_gate_boss()
@@ -7249,3 +7250,80 @@ func test_armory_wiring() -> void:
 	rig.queue_free()
 	stats.reset()
 	await process_frame
+
+
+## Samaii's campaign inside this game: the gate board, the wall gate, the Daily Quest, the save, one-controller VR.
+func test_campaign_from_board() -> void:
+	var stats = root.get_node("PlayerStats")
+	var progress = root.get_node("Progress")
+	stats.reset()
+	SaveGame.save_path = TEST_SAVE
+	var game = await new_game()
+	game.opening.dismiss_now()
+	game.opening.tutorial_done = true
+	progress.portals_open = false
+	game.set_menu("pause")
+	game.pause.open_gates()
+	var rows: Array = game.pause.gate_board.campaign_rows
+	check(rows.size() == 3 and not rows[0].disabled and rows[1].disabled and rows[2].disabled, "Campaign: the board offers the Warren; the Nest and the Final Rank Challenge are locked")
+	await process_frame
+	var layout: Control = game.pause.gate_board.content.get_node("Layout")
+	check(layout.get_combined_minimum_size().y <= game.pause.gate_board.content.size.y, "Campaign: all rows fit the gate board")
+	rows[0].pressed.emit()
+	check(progress.portals_open and not game.menu_open, "Campaign: picking the Warren opens a gate")
+	game.spawn_gate()
+	game.begin_gate_entry()
+	game.gate_transition.on_swirl_done.call()
+	check(game.room == "c_warren" and is_instance_valid(game.warren_gate), "Campaign: the wall gate leads into the Warren rooms")
+	game.combat_quest.setup("E")
+	game.hit_enemy(game.spawn_enemy("goblin", Vector3(0, 0, 4), false), 100.0)
+	check(game.combat_quest.kills == 1, "Campaign: kills count for the Daily Quest")
+	game.finish_gate()
+	check(game.combat_quest.gates == 1 and not progress.portals_open and stats.rank == "E", "Campaign: the clear counts for the Daily Quest, closes the gate and keeps the level rank")
+	game.leave_by_exit()
+	check(game.room == "hub" and game.can_choose_gate() and game.gate_status("nest").is_empty(), "Campaign: the exit leads home and the Nest is open")
+	progress.register_gate_clear("nest")
+	progress.register_gate_clear("trial")
+	game.sync_rank()
+	check(stats.rank == "S" and game.save_game(), "Campaign: the Final Rank Challenge gives rank S")
+	progress.reset()
+	stats.reset()
+	SaveGame.load_into(game.settings)
+	game.sync_rank()
+	check("trial" in progress.cleared_gates and stats.rank == "S", "Campaign: the save keeps it")
+	SaveGame.erase()
+	SaveGame.save_path = ""
+	game.queue_free()
+	await process_frame
+	progress.reset()
+	stats.reset()
+	game = await xr_game(0)
+	game.opening.dismiss_now()
+	game.change_room("c_warren")
+	var corpse = game.spawn_enemy("goblin", game.player.global_position + Vector3(0, 0, -1.5), false)
+	game.hit_enemy(corpse, 100.0)
+	for seed_value in range(50):
+		game.shadow_extraction.rng.seed = seed_value
+		if game.shadow_extraction.rng.randf() < 0.6:
+			game.shadow_extraction.rng.seed = seed_value
+			break
+	var eye := Vector3(0, 1.2, 0)
+	var head := Transform3D(Basis.looking_at(Vector3(0, 0.45, -1.5) - eye, Vector3.UP), eye)
+	var hand := Transform3D.IDENTITY.translated(Vector3(0.2, 1.0, -0.3))
+	for i in range(45):
+		var on := 0.0 if i < 3 else 1.0
+		game.player.feed_simulated_pose(head, hand, hand, true, {"right_grip_value": on, "right_trigger_value": on}, RIGHT_ONLY)
+		game._physics_process(0.016)
+	check("goblin" in progress.stored_shadow_types, "Campaign: one controller extracts by looking and holding grip + trigger")
+	stats.mp = 20.0
+	game.shadow_button()
+	check(is_instance_valid(game.companion), "Campaign: A summons the shadow in VR")
+	var foe = game.spawn_enemy("kobold", game.player.global_position + Vector3(0, 0, -4), false)
+	game.shadow_button()
+	check(game.companion.order == "Attack" and game.companion.target == foe, "Campaign: A again sends it at the nearest enemy")
+	game.shadow_button()
+	check(game.companion.order == "Follow", "Campaign: and once more calls it back")
+	game.queue_free()
+	await process_frame
+	progress.reset()
+	stats.reset()

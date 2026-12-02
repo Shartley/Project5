@@ -18,7 +18,13 @@ static func rows_for(rank: String) -> Array:
 	return [["Rank", rank], ["Gate", GateRanks.gate_name(rank)], ["Inside", GateRanks.INSIDE[rank]]]
 
 
-func show_alert(rank := "E") -> void:
+## One of Samaii's campaign gates: its own name and goal.
+static func campaign_rows(id: String) -> Array:
+	var g: Dictionary = load("res://scripts/campaign.gd").GATES[id]
+	return [["Rank", g.rank], ["Gate", g.name], ["Goal", g.objective]]
+
+
+func show_alert(rank := "E", campaign := "") -> void:
 	if _root:
 		content.remove_child(_root)
 		_root.queue_free()
@@ -34,7 +40,7 @@ func show_alert(rank := "E") -> void:
 	m.add_child(layout)
 	SystemStyle.header(layout, HEADER, true)
 	SystemStyle.title_band(layout, TITLE)
-	for r in rows_for(rank):
+	for r in (campaign_rows(campaign) if campaign != "" else rows_for(rank)):
 		SystemStyle.row(layout, r[0], r[1])
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL

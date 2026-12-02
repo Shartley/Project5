@@ -249,7 +249,7 @@ func show_page(id: String) -> void:
 	match id:
 		"welcome", "pause":
 			page_title.text = "AWAKENING" if id == "welcome" else "SYSTEM / PAUSED"
-			paragraph("Rocky's playable slice: build your stats, finish the daily workout, and master enemy timing.")
+			paragraph("Open a gate from the pause menu." if game.room == "hub" else "Review your stats, change weapons, or resume the hunt.")
 			button(body, "Enter chamber" if id == "welcome" else "Resume", func(): action.emit("close", null))
 			if game.room == "hub":
 				if Progress.portals_open:
@@ -265,7 +265,7 @@ func show_page(id: String) -> void:
 			elif game.room == "training":
 				button(body, "Configure training", func(): action.emit("configure", null))
 				button(body, "Leave training", func(): action.emit("hub", null))
-			elif game.room == "warren":
+			elif game.in_gate_room():
 				var leave := button(body, "Leave gate (sealed)" if game.sealed_gate() else "Leave gate", func(): action.emit("hub", null))
 				leave.disabled = game.sealed_gate()
 			button(body, "Status", func(): action.emit("stats", null))
@@ -283,6 +283,18 @@ func show_page(id: String) -> void:
 			if OS.is_debug_build():
 				button(body, "Test controls / F1", func(): action.emit("debug_page", null))
 			paragraph(xr_help() + "\nB status (hold B: pause) / Left menu button pause / A start workout\nGrip dagger to block or parry / left grip + lunge to dash\nMenus: right ray + trigger (left if only it works), or poke / %s stick scroll" % ("the same" if game.player.one_controller() else game.settings.other_stick()) if game.xr_enabled else "WASD move  /  mouse look  /  Shift sprint\nE interact  /  Tab status  /  Esc pause\nLeft click attack  /  Right click block & parry  /  Space dash", Color("8fa9bd"))
+		"victory":
+			page_title.text = "CAMPAIGN COMPLETE"
+			var rank_mark := text(body, "S", 80, GOLD)
+			rank_mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			var rank_title := text(body, "S-Rank Hunter", 22, WHITE)
+			rank_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			paragraph("You cleared the Goblin Warren, defeated Kasaka, and passed the Final Rank Challenge.")
+			var names := PackedStringArray()
+			for enemy_type: String in Progress.stored_shadow_types:
+				names.append(enemy_type.capitalize())
+			paragraph("Stored shadows: " + (", ".join(names) if not names.is_empty() else "None"))
+			button(body, "Return to the hub", func(): action.emit("close", null))
 		"stats":
 			page_title.text = "SYSTEM / STATUS"
 			points_label = text(body, "", 20, GOLD)
@@ -353,6 +365,11 @@ func show_page(id: String) -> void:
 				action.emit("start_training", {"types": types, "speed": [1.0, 0.75, 0.5][speed_choice.selected]})
 			)
 			paragraph("Mastered: " + (", ".join(Progress.mastered_types) if not Progress.mastered_types.is_empty() else "none yet"), GOLD)
+			if not Progress.stored_shadow_types.is_empty():
+				var names := PackedStringArray()
+				for enemy_type: String in Progress.stored_shadow_types:
+					names.append(enemy_type.capitalize())
+				paragraph("Stored shadows: " + ", ".join(names), BLUE)
 			paragraph(game.practice.last_report, BLUE)
 			button(body, "Return to hub", func(): action.emit("hub", null))
 		"debug":
@@ -400,10 +417,16 @@ func update_view(delta: float) -> void:
 	toast_label.visible = toast_left > 0.0 and not game.boss_tag_showing()  # the boss tag takes the top of the view
 	debug_indicator.text = ("TEST STATE MODIFIED  /  " if game.test_modified else "") + ("SIMULATED XR" if game.simulated_xr else ("OPENXR" if game.xr_enabled else "KEYBOARD + MOUSE"))
 	context.text = {"hub": "PERSONAL CHAMBER", "training": "PRACTICE CHAMBER", "penalty": "PENALTY ZONE", "warren": GateRanks.room_title(game.gate_rank, game.gate_red), "trial": "JOB CHANGE TRIAL", "temple": "THE DOUBLE DUNGEON", "tutorial": "TRAINING HALL", "practice": "PRACTICE DUNGEON"}.get(game.room, "SYSTEM")
+	if game.is_campaign_gate():
+		context.text = game.gate_title() + ("" if game.campaign_id() == "trial" else "  /  RANK " + game.gate_rank)
 	objective.text = "LOW HP!  /  " if low_hp.visible else ""
 	objective.text += "SPRINT / DASH LOCKED" if PlayerStats.exhausted else "%d STAT POINTS AVAILABLE" % PlayerStats.points
 	controls.visible = game.room != "tutorial" and game.room != "practice"
-	controls.text = "WASD Move   Mouse/Arrows Look   Shift Sprint   LMB Attack (hold: draw bow)   RMB/F Parry/Block   Space Dash\nTab Status   Esc Pause   F1 Test Controls"
+	controls.text = "WASD Move   Mouse/Arrows Look   Shift Sprint   LMB Attack (hold: draw bow)   RMB/R Parry/Block   Space Dash\nTab Status   Esc Pause   F1 Test Controls"
+	var show_shadow_controls: bool = game.is_campaign_gate() and not game.xr_enabled
+	controls.offset_top = -85 if show_shadow_controls else -65
+	if show_shadow_controls:
+		controls.text += "\n" + game.shadow_controls()
 	if game.workout.active:
 		var key: String = "SPACE / SQUAT" if game.workout.action() == "squat" else "J or K / PUNCH"
 		var until: float = maxf(0.0, game.workout.next_beat - game.workout.elapsed)
@@ -420,6 +443,10 @@ func update_view(delta: float) -> void:
 	elif game.room == "warren":
 		var left: int = game.encounter.queue.size() + game.encounter.active
 		prompt.text = ("%s\n%d ENEMIES LEFT" % [game.encounter.title(), left]) if game.encounter.running else "GATE CLEARED\nWALK INTO THE EXIT PORTAL"
+	elif game.is_campaign_gate():
+		prompt.text = game.warren_prompt()
+		if game.xr_enabled and not game.encounter.running:
+			prompt.text = game.warren_recap.text + "\n" + prompt.text
 	elif game.room == "trial":
 		prompt.text = ("%s / %d\n%d SECONDS LEFT" % [game.job_trial.wave_title(), JobTrial.WAVES, ceili(game.job_trial.time_left())]) if game.job_trial.running else "JOB ACQUIRED\nWALK INTO THE EXIT PORTAL"
 	elif game.room == "temple":

@@ -1,6 +1,6 @@
 # Project5
 
-Godot **4.7.2** project using the **Compatibility** renderer. Rocky's desktop slice is playable: Player Stats, workout, Penalty Zone, and Practice Mode. On Meta Quest 3/3S you swing real swords: hold the right grip and swing, and choose your weapon in the **Armory**. Quest support has passed simulated-controller tests and runs over Quest Link; it still needs headset acceptance testing.
+Godot **4.7.2** project using the **Compatibility** renderer. The desktop campaign connects the daily workout, Goblin Warren, Kasaka's Nest, and the Final Rank Challenge. Practice Mode and the optional Penalty Zone are available from the hub. On Meta Quest 3/3S you swing real swords: hold the right grip and swing, and choose your weapon in the **Armory**. Quest support has passed simulated-controller tests and runs over Quest Link; it still needs headset acceptance testing.
 
 ## Play in a browser
 
@@ -68,17 +68,38 @@ The pause and status menus freeze gameplay. Close them to resume healing, recove
 4. **Fast mastery check:** F1 > Set up 6 Perfect / 3 late round. Parry the next Goblin attack. F1 also simulates gate clears and stored shadows to test the unlocked enemy catalog.
 5. **Penalty:** reset, begin a workout, and choose Esc > Abandon. Survive 180 seconds; one Centipede spawns every 15 seconds, with at most four alive. F1 > Advance Penalty clock 30 seconds skips waiting while retaining the production duration. Survival grants 50 XP; death grants none. Both return to the hub and open portals.
 6. **Reset:** F1 > Reset entire session clears XP, stats, inventory, workout status, unlocks, and mastery.
-7. **Goblin Warren (Rickey's combat and enemies):** once the workout or Penalty Zone opens the portals, walk into the hub portal. From the safe entrance, walk into the First Burrow (3 Kobolds, 1 Goblin) and clear it to open the Second Burrow (3 Goblins, 2 Kobolds). Enter the antechamber to unlock the two-way shortcut back to the entrance and open the Chieftain's Hall. Each room spawns its enemies one at a time, at most 6 alive and 2 attacking. Enemies circle at 3 m until they get an attack token. Head hits deal ×2, limbs ×0.6, crits ×1.5 (gold numbers); a hit for 25% of max HP staggers; a parry stuns for 1.5 s with 0 armor. Kills give XP × gate rank and can drop potions; bodies stay 6 s. At half HP the Chieftain winds up faster and calls 2 Kobolds once. Clearing the boss registers the gate clear (Rank D) and opens an exit portal home. Pause > Leave the Goblin Warren returns early. Re-entering the Warren resets its doors, encounters, and shortcut.
+7. **Goblin Warren (Rickey's combat and enemies):** once the workout or Penalty Zone opens the portals, walk into the hub portal. From the safe entrance, walk into the First Burrow (3 Kobolds, 1 Goblin) and clear it to open the Second Burrow (3 Goblins, 2 Kobolds). Enter the antechamber to unlock the two-way shortcut back to the entrance and open the Chieftain's Hall. Each room spawns its enemies one at a time, at most 6 alive and 2 attacking. Enemies circle at 3 m until they get an attack token. Head hits deal ×2, limbs ×0.6, crits ×1.5 (gold numbers); a hit for 25% of max HP staggers; a parry stuns for 1.5 s with 0 armor. Kills give XP × gate rank and can drop potions; bodies stay 6 s. At half HP the Chieftain winds up faster and calls 2 Kobolds once. Clearing the boss registers the gate clear (Rank D) and opens an exit portal home. Pause > Leave gate / return to hub returns early. Re-entering the Warren resets its doors, encounters, and shortcut.
 
 8. **Weapons:** Esc > **Armory**. Equip the Iron Shortsword, enter Training and attack: the toast shows 12 damage instead of the dagger's 10. F1 > **Simulate Warren clear** grants the Steel Dagger and Knight's Longsword; they stay refused until Strength is 12 and 14 (F1 > +5 stat points, then Tab > +). F1 > **Unlock all weapons** skips the Warren.
 
 Test actions display **TEST STATE MODIFIED**. Portal lights reflect progression; full dungeon travel is reserved for Samaii's integration.
 
-## Warren Shadow Extraction
+## Campaign walkthrough
 
-After defeating a regular Goblin or Kobold in the Warren, aim at its purple marker from within 3 m and hold F for half a second. On Quest, with your left hand free, reach over the marker, squeeze left grip and trigger, and lift your hand 40 cm within half a second. Each corpse has six seconds and three attempts, with a 60% success chance each. Release the inputs between tries. One of each type can be stored for the session, and both appear in the hub's Training menu.
+1. Enter the chamber, stand on the blue pad, and press E. Follow the workout beat prompts until the hub portal opens.
+2. Clear the Goblin Warren. Extract a regular Goblin or Kobold if you want a companion. Take the marked exit to return to the hub.
+3. The hub portal now leads to Kasaka's Nest. Its first chamber mixes close-range Lizardmen with Spitters. Send a close-range shadow after a Spitter while you occupy the guard, or command a Kobold to strike from spear range. Keep the doorway and stone cover between you and ranged opponents while regrouping. Clear both rooms, unlock the shortcut, defeat Kasaka, and exit to the hub.
+4. Take the hub portal into the Final Rank Challenge. Defeat the mixed roster and the Chieftain's reinforcements, then walk through the exit to see the S-rank victory screen. Previously cleared gates are available from the hub pause menu.
 
-In the keyboard Warren, Q cycles stored shadows and G summons the selected type for 10 MP. Only one shadow can be active. The Goblin fights close and the Kobold has longer spear reach. Aim at a living enemy and press Z to attack, press X to regroup, or press C to hold. The HUD shows the current order. The active shadow is dismissed on death or exit. Quest extraction uses the same storage rules, with companion commands currently available through keyboard and mouse.
+Defeat returns you to the hub. It resets the current gate and dismisses the active companion. XP, equipment, cleared gates, rank, and stored shadow types carry forward. This campaign is designed for one sitting, with session progress through the hub and no cross-launch checkpoint.
+
+## Campaign Shadow Extraction
+
+After defeating an eligible monster, aim at its purple marker from within 3 m and hold F for half a second. On Quest, with your left hand free, reach over the marker, squeeze left grip and trigger, and lift your hand 40 cm within half a second. Each eligible corpse has six seconds and three attempts. Release the inputs between tries. One shadow of each eligible type can be stored for the session. Stored types appear in Training and the summon selector.
+
+| Monster | Extraction | Summon role |
+| --- | --- | --- |
+| Goblin | Eligible. Existing 60% chance. | Close-range club. |
+| Kobold | Eligible. Existing 60% chance. | Longer spear reach. |
+| Lizardman | Eligible. 60% at D rank, 30% below D, 90% above D. | Strong close-range strike. |
+| Spitter | Eligible. 60% at D rank, 30% below D, 90% above D. | Weaker ranged attack with a visible spit cue. |
+| Goblin Chieftain | Boss excluded in this release. | — |
+| Kasaka | Boss excluded in this release. | — |
+| Centipede | Optional Penalty Zone monster, outside the campaign extraction roster. | — |
+
+All eligible shadows cost 10 MP. Lizardman and Spitter summons reuse the reptile model with distinct silhouettes and colors.
+
+In a campaign gate on keyboard, Q cycles stored shadows and G summons the selected type for 10 MP. Only one shadow can be active. The Goblin fights close and the Kobold has longer spear reach. Aim at a living enemy and press Z to attack, press X to regroup, or press C to hold. The HUD shows the current order. The active shadow is dismissed on death or exit. Quest extraction uses the same storage rules, with companion commands currently available through keyboard and mouse.
 
 ## Weapons
 
@@ -114,6 +135,9 @@ godot --headless --xr-mode off --script res://tests/combat_tests.gd
 
 # Rendered game with real keyboard/mouse events and visual captures
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/run.ps1 -Mode VisualTests
+
+# Rendered full campaign from a fresh session, using normal input events
+godot --path . --fixed-fps 60 --xr-mode off --script res://tests/campaign_playtest.gd
 
 # Desktop view with the simulated-XR indicator; replay gestures using F1
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/run.ps1 -Mode SimulatedXR

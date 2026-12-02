@@ -28,12 +28,14 @@ func _initialize() -> void:
 	await test_warren_recap()
 	await test_shadow_companion()
 	await test_warren_rooms()
+	await test_campaign()
 	await test_forgiving_aim()
 	test_weapons()
 	await test_weapon_damage()
 	await test_vr_swings()
 	await test_vr_extraction()
 	await test_vr_extraction("kobold")
+	await test_vr_extraction("spitter")
 	await test_enemy_weapon_follows_club()
 	await test_weapon_points_along_aim()
 	await test_vr_bow()
@@ -308,6 +310,76 @@ func test_warren_rooms() -> void:
 	await process_frame
 
 
+func test_campaign() -> void:
+	var game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	game.set_physics_process(false)
+	await process_frame
+	var progress = root.get_node("Progress")
+	var stats = root.get_node("PlayerStats")
+	progress.reset()
+	stats.reset()
+	game.set_menu("")
+	var campaign = game.Campaign
+	var extraction = game.ShadowExtraction
+	var companion_rules = game.ShadowRules
+	for gate_id: String in campaign.ORDER:
+		for roster: Dictionary in campaign.GATES[gate_id].rosters:
+			for type: String in roster.enemies:
+				check(campaign.ELIGIBLE.has(type), "Campaign monster has explicit eligibility: " + type)
+				if campaign.ELIGIBLE.get(type, false):
+					check(extraction.PROFILES.has(type) and companion_rules.PROFILES.has(type) and type in companion_rules.TYPES, "Eligible monster has extraction and summon profiles: " + type)
+				else:
+					check(not extraction.PROFILES.has(type), "Excluded monster cannot be extracted: " + type)
+	for type: String in campaign.ELIGIBLE:
+		if campaign.ELIGIBLE[type]:
+			check(extraction.PROFILES.has(type) and companion_rules.PROFILES.has(type), "Eligibility checklist is backed by both profiles: " + type)
+	check(extraction.chance_for("spitter", "E") == 0.30 and extraction.chance_for("spitter", "D") == 0.60 and extraction.chance_for("spitter", "C") == 0.90, "Nest extraction odds follow relative rank")
+	game.enter_gate("nest")
+	check(game.room == "hub" and not game.gate_status("nest").is_empty(), "Fresh hub gates explain their locks")
+	progress.start_workout()
+	progress.complete_workout()
+	check(game.gate_status("warren").is_empty() and not game.gate_status("trial").is_empty(), "Workout opens only the Warren")
+	game.enter_gate("warren")
+	progress.register_stored_shadow_type("kobold")
+	game.finish_gate()
+	var first_weapons: Array[String] = stats.owned_weapons.duplicate()
+	game.leave_cleared_gate("warren")
+	check(game.hub_gate_sign.text == "Kasaka's Nest" and stats.rank == "D", "Warren clear directs the hub portal to the Nest")
+	game.enter_gate("nest")
+	check(game.selected_shadow_type() == "kobold" and game.encounter.waves[0].enemies.has("spitter"), "The stored Kobold carries to the new roster")
+	stats.mp = 20
+	check(game.summon_shadow(), "A Warren shadow can fight in the Nest")
+	stats.apply_incoming_damage(9999)
+	await process_frame
+	check(game.room == "hub" and not is_instance_valid(game.companion) and "kobold" in progress.stored_shadow_types and stats.rank == "D", "Nest defeat resets the active run and keeps progress")
+	game.enter_gate("nest")
+	check(game.encounter.wave == 0 and not game.world.exit_portal.active, "Retry starts at the Nest entrance")
+	progress.register_stored_shadow_type("spitter")
+	game.handle_shadow_command("shadow_select")
+	stats.mp = 20.0
+	check(game.summon_shadow() and game.companion.enemy_type == "spitter", "A newly stored Nest monster can be summoned")
+	var target = game.spawn_enemy("lizardman", Vector3(0, 0, 3.4), false)
+	await physics_frame
+	var original_hp: float = target.hp
+	game.companion.set_order("Attack", target)
+	game.companion.advance(TICK, game.player)
+	check(target.hp < original_hp and game.companion.global_position.distance_to(target.global_position) > 3.5, "Spitter can strike beyond spear reach")
+	game.finish_gate()
+	game.leave_cleared_gate("nest")
+	check(game.hub_gate_sign.text == "Final Rank Challenge" and stats.rank == "C", "Kasaka clear unlocks the Final Rank Challenge")
+	game.enter_gate("trial")
+	game.finish_gate()
+	check(stats.rank == "S" and game.world.exit_portal.active, "Trial clear awards S rank and opens an exit")
+	game.leave_cleared_gate("trial")
+	check(game.room == "hub" and game.ui.page == "victory", "Trial exit presents the victory screen")
+	game.enter_gate("warren")
+	game.finish_gate()
+	check(stats.rank == "S" and stats.owned_weapons == first_weapons and progress.cleared_gates == ["warren", "nest", "trial"], "Replaying a gate preserves rank and first-clear rewards")
+	game.queue_free()
+	await process_frame
+
+
 func test_forgiving_aim() -> void:
 	var game = load("res://scenes/main.tscn").instantiate()
 	root.add_child(game)
@@ -504,7 +576,7 @@ func test_vr_extraction(type: String = "goblin") -> void:
 	var probe := RandomNumberGenerator.new()
 	for seed_value in range(20):
 		probe.seed = seed_value
-		if probe.randf() < extractor.GOBLIN_CHANCE:
+		if probe.randf() < extractor.chance_for(type, root.get_node("PlayerStats").rank):
 			extractor.rng.seed = seed_value
 			break
 	var hand := Vector3(-0.25, 0.45, -0.6)

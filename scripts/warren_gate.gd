@@ -20,7 +20,7 @@ var shortcut_open := false
 var entered_wave := -1
 var exit_portal: Node3D
 
-func build() -> void:
+func build(gate_id: String = "warren") -> void:
 	var floor := World.box(self, Vector3(0, -0.15, -13), Vector3(10.4, 0.3, 46), WALL, true)
 	var floor_material: BaseMaterial3D = World.FLOOR_MATERIAL.duplicate()
 	floor_material.uv1_scale = Vector3(5, 23, 1)
@@ -30,6 +30,12 @@ func build() -> void:
 	for z in [10.0, -36.0]:
 		_stone(Vector3(0, 1.6, z), Vector3(10.4, 3.2, 0.35))
 	var names := ["FIRST BURROW", "SECOND BURROW", "ANTECHAMBER", "CHIEFTAIN'S HALL"]
+	if gate_id == "nest":
+		names = ["NEST GUARD", "SPITTER DEN", "ANTECHAMBER", "KASAKA'S LAIR"]
+		for at in [Vector3(-2.9, 0.7, 0), Vector3(2.9, 0.7, -11)]:
+			_stone(at, Vector3(1.5, 1.4, 1.5))
+	elif gate_id == "trial":
+		names[0] = "S-RANK TRIAL"
 	for index in range(THRESHOLDS.size()):
 		var z: float = THRESHOLDS[index]
 		for side in [-1.0, 1.0]:
@@ -50,11 +56,12 @@ func build() -> void:
 			add_child(crystal)
 			crystal.position = Vector3(side * 4.7, 2.0, z)
 			crystal.rotation.y = side * PI / 2.0
-	_add_shortcut(ENTRANCE_SHORTCUT, Vector3(1.9, 0.05, -19.0), "SHORTCUT TO ANTECHAMBER")
-	_add_shortcut(CHAMBER_SHORTCUT, Vector3(1.9, 0.05, 7.4), "SHORTCUT TO ENTRANCE")
+	if gate_id != "trial":
+		_add_shortcut(ENTRANCE_SHORTCUT, Vector3(1.9, 0.05, -19.0), "SHORTCUT TO ANTECHAMBER")
+		_add_shortcut(CHAMBER_SHORTCUT, Vector3(1.9, 0.05, 7.4), "SHORTCUT TO ENTRANCE")
 	exit_portal = World.PORTAL_SCENE.instantiate()
 	add_child(exit_portal)
-	exit_portal.position = EXIT
+	exit_portal.position = Vector3(0, 0, -4.7) if gate_id == "trial" else EXIT
 	exit_portal.visible = false
 	exit_portal.active = false
 

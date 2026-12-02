@@ -3,10 +3,12 @@ extends CharacterBody3D
 signal struck(enemy: CharacterBody3D, damage: float)
 
 const COST := 10.0
-const TYPES := ["goblin", "kobold"]
+const TYPES := ["goblin", "kobold", "lizardman", "spitter"]
 const PROFILES := {
 	"goblin": {"model": preload("res://assets/models/enemies/goblin/goblin.tscn"), "reach": 1.35, "damage": 12.0},
 	"kobold": {"model": preload("res://assets/models/enemies/kobold/kobold.tscn"), "reach": 2.65, "damage": 10.0},
+	"lizardman": {"model": preload("res://assets/models/enemies/kobold/kobold.tscn"), "reach": 1.55, "damage": 14.0, "color": Color("33c9b8"), "scale": Vector3(1.2, 1.35, 1.2)},
+	"spitter": {"model": preload("res://assets/models/enemies/kobold/kobold.tscn"), "reach": 4.5, "damage": 7.0, "color": Color("d36cdf"), "scale": Vector3(1.2, 0.72, 1.15)},
 }
 const World = preload("res://scripts/world_builder.gd")
 var enemy_type: String
@@ -19,12 +21,14 @@ var animation: AnimationPlayer
 func configure(type: String) -> void:
 	enemy_type = type
 	model = PROFILES[type].model.instantiate()
+	model.scale = PROFILES[type].get("scale", Vector3.ONE)
 	add_child(model)
 	animation = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	var aura := StandardMaterial3D.new()
-	aura.albedo_color = Color(0.48, 0.28, 1.0, 0.40)
+	var tint: Color = PROFILES[type].get("color", Color("7a47ff"))
+	aura.albedo_color = Color(tint, 0.48)
 	aura.emission_enabled = true
-	aura.emission = Color(0.25, 0.10, 0.65)
+	aura.emission = tint * 0.65
 	aura.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	for visual in model.find_children("*", "MeshInstance3D", true, false):
 		visual.material_overlay = aura
@@ -49,6 +53,8 @@ func advance(delta: float, player: Node3D, waypoint: Vector3 = Vector3.INF) -> v
 			if cooldown <= 0.0:
 				cooldown = 1.0
 				_play(&"attack")
+				if enemy_type == "spitter":
+					_spit_effect(target.global_position + Vector3.UP * 0.7)
 				struck.emit(target, PROFILES[enemy_type].damage)
 		elif offset.length() > stop_range or not _clear_path(destination):
 			if not _clear_path(destination) and waypoint.is_finite():
@@ -79,3 +85,11 @@ func _steer(direction: Vector3) -> Vector3:
 func _play(clip: StringName) -> void:
 	if animation != null and animation.has_animation(clip) and animation.current_animation != clip:
 		animation.play(clip)
+
+func _spit_effect(destination: Vector3) -> void:
+	var start := global_position + Vector3.UP * 0.7
+	var streak := World.box(get_parent(), (start + destination) * 0.5, Vector3(0.035, 0.035, start.distance_to(destination)), Color("d36cdf"))
+	streak.material_override = World.material(Color("d36cdf"), true)
+	if not start.is_equal_approx(destination):
+		streak.look_at(destination)
+	get_tree().create_timer(0.14).timeout.connect(streak.queue_free)

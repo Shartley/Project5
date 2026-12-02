@@ -5,6 +5,7 @@ signal feedback(message: String)
 
 const World = preload("res://scripts/world_builder.gd")
 const Rules = preload("res://scripts/models/combat_rules.gd")
+const Campaign = preload("res://scripts/campaign.gd")
 const RANGE := 3.0
 const AIM_RADIUS := 0.55
 const HOLD_SECONDS := 0.5
@@ -14,6 +15,8 @@ const GOBLIN_CHANCE := 0.60
 const PROFILES := {
 	"goblin": {"name": "Goblin", "chance": GOBLIN_CHANCE},
 	"kobold": {"name": "Kobold", "chance": 0.60},
+	"lizardman": {"name": "Lizardman", "rank": "D"},
+	"spitter": {"name": "Spitter", "rank": "D"},
 }
 
 var rng := RandomNumberGenerator.new()
@@ -25,7 +28,7 @@ var start_height := 0.0
 var xr_mode := false
 
 func offer(corpse: Node3D, enemy_type: String) -> void:
-	if not PROFILES.has(enemy_type) or enemy_type in Progress.stored_shadow_types:
+	if not Campaign.ELIGIBLE.get(enemy_type, false) or not PROFILES.has(enemy_type) or enemy_type in Progress.stored_shadow_types:
 		return
 	var marker := World.label(corpse, "", Vector3(0, 0.45, 0), 16, Color("c49cff"))
 	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -127,14 +130,23 @@ func _start_lift(hand: Node3D) -> void:
 
 func _attempt(candidate: Dictionary) -> void:
 	candidate.attempts += 1
-	if rng.randf() < float(PROFILES[candidate.type].chance):
+	if rng.randf() < chance_for(candidate.type, PlayerStats.rank):
 		Progress.register_stored_shadow_type(candidate.type)
 		candidate.marker.hide()
-		feedback.emit("%s shadow stored. See Training in the hub." % PROFILES[candidate.type].name)
+		var next := "See Training in the hub." if xr_mode else "Q selects. G summons for 10 MP."
+		feedback.emit("%s shadow stored. %s" % [PROFILES[candidate.type].name, next])
 	elif candidate.attempts >= MAX_ATTEMPTS:
 		feedback.emit("Extraction failed. No attempts left on this corpse.")
 	else:
 		feedback.emit("Extraction failed. Release grip and trigger to retry." if xr_mode else "Extraction failed. Release F and hold again to retry.")
+
+static func chance_for(type: String, hunter_rank: String) -> float:
+	var profile: Dictionary = PROFILES[type]
+	if profile.has("chance"):
+		return profile.chance
+	var ranks := ["E", "D", "C", "B", "A", "S"]
+	var difference := ranks.find(hunter_rank) - ranks.find(profile.rank)
+	return 0.9 if difference > 0 else (0.6 if difference == 0 else 0.3)
 
 func _update_marker(candidate: Dictionary, aiming: bool) -> void:
 	var marker: Label3D = candidate.marker

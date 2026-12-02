@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Realistic gates</title>
+<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;700&family=Exo+2:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box} body{margin:0;background:#0a0b0d;color:#e9f6ff;font-family:"Exo 2",system-ui}
+  .bar{position:sticky;top:0;z-index:9;display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;background:#000c}
+  .bar button{font:700 12px "Oxanium";letter-spacing:.12em;padding:8px 14px;border:1px solid #2fb6ff88;background:transparent;color:#bfe9ff;cursor:pointer}
+  .bar button.on{background:#2fb6ff;color:#00121e}
+  /* a lit real-looking room: plaster wall with texture, baseboard, wood floor with grain, soft window light */
+  .room{position:relative;height:calc(100vh - 54px);min-height:560px;overflow:hidden;
+    background:
+      radial-gradient(60% 50% at 18% 20%,rgba(255,248,235,.55),transparent 60%),
+      url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/><feColorMatrix values='0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 .08 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
+      linear-gradient(#d9d6d0,#c9c5be 72%);}
+  .floor{position:absolute;left:0;right:0;bottom:0;height:28%;
+    background:repeating-linear-gradient(90deg,#7a5a3c 0 120px,#6c4f34 120px 122px,#80603f 122px 240px,#6c4f34 240px 242px),linear-gradient(#000 0,#0000 40%);
+    background-blend-mode:multiply;box-shadow:inset 0 30px 50px rgba(0,0,0,.35)}
+  .base{position:absolute;left:0;right:0;bottom:28%;height:14px;background:linear-gradient(#f1eee8,#d6d1c8);box-shadow:0 2px 3px rgba(0,0,0,.2)}
+  .frame{position:absolute;left:7%;top:12%;width:16%;height:30%;border:10px solid #f3f1ec;background:linear-gradient(#b8d7ee,#e9f3fa);box-shadow:inset 0 0 0 2px #cfc9bf,0 6px 14px rgba(0,0,0,.18)}
+  .gate{position:absolute;left:58%;bottom:28%;transform:translateX(-50%);mix-blend-mode:normal}
+  .gate svg{display:block;overflow:visible}
+  /* light spill from the gate onto wall and floor */
+  .spill{position:absolute;left:58%;bottom:10%;transform:translateX(-50%);width:70%;height:70%;border-radius:50%;
+    background:radial-gradient(closest-side,var(--c),transparent);opacity:.35;mix-blend-mode:screen;pointer-events:none}
+  .shadowfloor{position:absolute;left:58%;bottom:18%;transform:translateX(-50%);width:46%;height:10%;border-radius:50%;
+    background:radial-gradient(closest-side,var(--c),transparent);opacity:.45;mix-blend-mode:screen;filter:blur(6px)}
+  .label{position:absolute;left:16px;bottom:14px;font:600 13px "Oxanium";letter-spacing:.14em;color:#20242a;background:#ffffffcc;padding:7px 12px}
+  .dust span{position:absolute;width:3px;height:3px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c);animation:drift linear infinite;opacity:.0}
+  @keyframes drift{0%{transform:translate(0,0);opacity:0}20%{opacity:.9}100%{transform:translate(var(--dx),var(--dy));opacity:0}}
+</style></head><body>
+<div class="bar">
+  <button class="on" data-k="E">E · BLUE</button><button data-k="C">C · LARGER, DEEPER</button><button data-k="A">A · WALL-SIZED</button><button data-k="RED">RED GATE</button><button data-k="DD">DOUBLE DUNGEON</button>
+</div>
+<div class="room" id="room">
+  <div class="frame"></div><div class="base"></div><div class="floor"></div>
+  <div class="spill"></div><div class="shadowfloor"></div>
+  <div class="gate" id="gate"></div>
+  <div class="dust" id="dust"></div>
+  <div class="label" id="label"></div>
+</div>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <filter id="swirl" x="-30%" y="-30%" width="160%" height="160%">
+      <feTurbulence id="turb" type="fractalNoise" baseFrequency="0.012 0.03" numOctaves="4" seed="3" result="t"/>
+      <feDisplacementMap in="SourceGraphic" in2="t" scale="38" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+  </defs>
+</svg>
+
+<script>
+  const PRESET={
+    E:{w:200,h:300,c:'#3fb8ff',c2:'#0c2c66',core:'#01030a',txt:'E-RANK · a tear in the air beside your wall · light spills onto the floor'},
+    C:{w:290,h:400,c:'#5aa8ff',c2:'#16226e',core:'#000208',txt:'C-RANK · bigger, deeper swirl, stronger pull and glow'},
+    A:{w:420,h:470,c:'#7fd8ff',c2:'#1a1060',core:'#000',txt:'A-RANK · floor-to-ceiling, the room tints blue around it'},
+    RED:{w:290,h:400,c:'#ff3a30',c2:'#5a0708',core:'#080000',txt:'RED GATE · the same tear, gone red once you are inside'},
+    DD:{w:220,h:320,c:'#3fb8ff',c2:'#0c2c66',core:'#01030a',eye:true,txt:'DOUBLE DUNGEON · looks like an E gate… then a red glow stirs deep inside'}};
+  const gate=document.getElementById('gate'),room=document.getElementById('room'),dust=document.getElementById('dust');
+  function draw(k){
+    const p=PRESET[k];room.style.setProperty('--c',p.c);
+    gate.innerHTML=`<svg width="${p.w}" height="${p.h}" viewBox="0 0 ${p.w} ${p.h}">
+      <ellipse cx="${p.w/2}" cy="${p.h/2}" rx="${p.w*.5}" ry="${p.h*.5}" fill="${p.c}" opacity=".55" filter="url(#glow)"/>
+      <g filter="url(#swirl)">
+        <ellipse cx="${p.w/2}" cy="${p.h/2}" rx="${p.w*.44}" ry="${p.h*.46}" fill="${p.c}"/>
+        <ellipse cx="${p.w/2}" cy="${p.h/2}" rx="${p.w*.38}" ry="${p.h*.41}" fill="${p.c2}"/>
+        <ellipse cx="${p.w/2}" cy="${p.h/2}" rx="${p.w*.28}" ry="${p.h*.32}" fill="${p.core}"/>
+      </g>
+      ${p.eye?`<ellipse cx="${p.w/2}" cy="${p.h/2}" rx="${p.w*.09}" ry="${p.h*.06}" fill="#ff2a2a" opacity="0"><animate attributeName="opacity" values="0;0;.9;.9;0" dur="4s" repeatCount="indefinite"/></ellipse>`:''}
+    </svg>`;
+    document.getElementById('label').textContent=p.txt;
+    dust.innerHTML='';for(let i=0;i<40;i++){const s=document.createElement('span');s.style.left=(58+(Math.random()-.5)*p.w/14)+'%';s.style.bottom=(30+Math.random()*p.h/9)+'%';s.style.setProperty('--dx',((Math.random()-.5)*160)+'px');s.style.setProperty('--dy',(-40-Math.random()*120)+'px');s.style.animationDuration=(3+Math.random()*4)+'s';s.style.animationDelay=(-Math.random()*6)+'s';dust.appendChild(s);}
+  }
+  // animate the turbulence so the surface churns
+  let t=0;const turb=document.getElementById('turb');(function loop(){t+=.004;turb.setAttribute('baseFrequency',`${.012+Math.sin(t)*.003} ${.03+Math.cos(t*1.3)*.006}`);requestAnimationFrame(loop)})();
+  const bs=[...document.querySelectorAll('.bar button')];bs.forEach(b=>b.onclick=()=>{bs.forEach(x=>x.classList.toggle('on',x===b));draw(b.dataset.k)});draw('E');
+</script>
+</body></html>

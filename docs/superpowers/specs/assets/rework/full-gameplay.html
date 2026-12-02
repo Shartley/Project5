@@ -1,0 +1,107 @@
+<h2>Full gameplay, start to finish</h2>
+<p class="subtitle">Every screen in order. <b>BUILT</b> = real game screenshot (computer render). <b>NEW</b> = mock of what we'd add. Use ← → or click the numbers.</p>
+<style>
+  .nav{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+  .nav button{font:700 12px system-ui;padding:6px 10px;border:1px solid #2fb6ff77;background:transparent;color:inherit;cursor:pointer;border-radius:2px}
+  .nav button.on{background:#2fb6ff;color:#00121e}
+  .frame{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#05080c;border:1px solid #2fb6ff44}
+  .frame img{width:100%;height:100%;object-fit:cover;display:block}
+  .badge{position:absolute;right:10px;top:10px;font:700 11px system-ui;letter-spacing:.14em;padding:4px 9px;border-radius:999px;z-index:5}
+  .built{background:#1d6b3a;color:#d8ffe5}.new{background:#6b4a1d;color:#fff0d8}
+  .cap{margin-top:10px}.cap h3{margin:0 0 4px}.cap p{margin:0;font-size:14px;line-height:1.5;opacity:.9}
+  .cap .ctl{margin-top:6px;font-size:13px;color:#7fd8ff}
+  .slide{display:none}.slide.on{display:block}
+  .hall{position:absolute;inset:0;background:radial-gradient(80% 70% at 50% 40%,#2a3442,#0d1117 70%)}
+  .room{position:absolute;inset:0;background:linear-gradient(#d9d6d0,#c9c5be 70%,#7a5a3c 70%)}
+  .black{position:absolute;inset:0;background:radial-gradient(70% 60% at 50% 40%,#1b2430,#020305 80%)}
+  .flr{position:absolute;left:0;right:0;bottom:0;height:38%;background:repeating-linear-gradient(90deg,#1b222c 0 2px,transparent 2px 60px),linear-gradient(#1a2028,#0b0e12);transform:perspective(500px) rotateX(55deg);transform-origin:bottom}
+  .pnl{position:absolute;background:rgba(2,6,12,.93);border:1px solid #d2f0ff99;color:#eaf8ff;font:600 12px system-ui;padding:10px 12px;box-shadow:0 0 0 1px #2fb6ff,0 0 16px #2fb6ff88;border-left:4px solid #2fb6ff;border-right:4px solid #2fb6ff}
+  .pnl b{display:block;font:700 10px system-ui;letter-spacing:.2em;color:#7fd8ff;margin-bottom:4px}
+  .pnl i{display:block;font-style:italic;font-weight:700;font-size:15px}
+  .ring{position:absolute;bottom:20%;width:13%;height:46px;border:2px solid #2fb6ff;border-radius:50%;transform:perspective(300px) rotateX(62deg);box-shadow:0 0 14px #2fb6ff88}
+  .ring.g{border-color:#3fe07f;box-shadow:0 0 14px #3fe07f88}.ring.y{border-color:#ffc94a;box-shadow:0 0 18px #ffc94a}
+  .dummy{position:absolute;bottom:34%;width:26px;height:70px;background:#6b5640;border-radius:12px 12px 4px 4px}
+  .dagger{position:absolute;bottom:30%;width:60px;height:8px;background:linear-gradient(90deg,#3a2a1c 0 35%,#c9d2dc 35%);border-radius:3px;transform:rotate(-20deg);box-shadow:0 0 10px #7fd8ff}
+  .orb{position:absolute;width:26px;height:26px;border-radius:50%;background:radial-gradient(#fff,#e5383b);box-shadow:0 0 20px #e5383b}
+  .gate{position:absolute;border-radius:50%;background:radial-gradient(ellipse,#01030a 0 40%,#123a7a 56%,#3fb8ff 66%,transparent 72%);box-shadow:0 0 40px 10px #3fb8ff66}
+  .gob{position:absolute;bottom:22%;width:5%;height:24%;background:#3a5a2a;border-radius:40% 40% 6px 6px}
+  .boss{position:absolute;left:44%;bottom:18%;width:12%;height:48%;background:#2f4a24;border-radius:40% 40% 8px 8px}
+  .redring{position:absolute;left:38%;bottom:12%;width:24%;height:10%;border:3px solid #e5383b;border-radius:50%;box-shadow:0 0 18px #e5383b}
+  .wrist{position:absolute;right:12%;bottom:8%;width:140px;transform:rotate(-14deg)}
+  .wrist .arm{height:30px;background:#3a2f28;border-radius:14px;margin-top:4px}
+  .bar{height:6px;border-radius:9px;margin:3px 0}
+  .person{position:absolute;left:38%;bottom:24%;width:24%;height:9%;background:#33363c;border-radius:20px}
+</style>
+
+<div class="nav" id="nav"></div>
+<div id="slides">
+
+<div class="slide"><div class="frame"><span class="badge built">BUILT</span><img src="/files/opening-title.png"></div>
+<div class="cap"><h3>1 · Title card</h3><p>Glowing AWAKENING in the dark. Any button starts; SKIP OPENING jumps to your room.</p><div class="ctl">Controller: A / trigger · Hands: pinch</div></div></div>
+
+<div class="slide"><div class="frame"><span class="badge new">NEW</span><div class="hall"></div><div class="flr"></div>
+<div class="ring g" style="left:8%"></div><div class="ring y" style="left:26%"></div><div class="ring" style="left:46%"></div><div class="ring" style="left:66%"></div>
+<div class="pnl" style="left:28%;top:12%;width:300px"><b>! TRAINING · 1 / 6</b><i>Point at this window and pull the trigger.</i><div style="margin-top:6px;color:#7fd8ff">Hands: pinch your index and thumb</div></div></div>
+<div class="cap"><h3>2 · Tutorial room: point &amp; walk</h3><p>A calm, lit hunter training hall. Rings on the floor are the lessons: gold = now, green = done. First you point and select, then walk to the next ring (for real or with the stick), flick to turn, try teleport.</p><div class="ctl">Stick: walk / flick turn · Grip + stick: teleport · Hands: walk, pinch at floor to teleport</div></div></div>
+
+<div class="slide"><div class="frame"><span class="badge new">NEW</span><div class="hall"></div><div class="flr"></div>
+<div class="dagger" style="left:40%"></div><div class="dummy" style="left:64%"></div>
+<div class="pnl" style="left:18%;top:10%;width:280px"><b>! TRAINING · 3 / 6</b><i>Grab the dagger. Hit the dummy.</i><div style="margin-top:6px;color:#7fd8ff">Grip / close your hand · swing your arm</div></div></div>
+<div class="cap"><h3>3 · Tutorial room: grab &amp; fight</h3><p>World slows (first time) while you grab the dagger. Swing at the training dummy; it swings back slowly, you block it with the blade; then a slow red orb flies at you and you lean or step aside.</p><div class="ctl">Grip: grab/block · Swing: real arm · Dodge: move your head</div></div></div>
+
+<div class="slide"><div class="frame"><span class="badge new">NEW</span><div class="hall"></div><div class="flr"></div>
+<div class="pnl" style="left:50%;top:50%;transform:translate(-50%,-50%);width:270px"><b>! PAUSED</b>
+<div style="border:1px solid #2fb6ff;padding:7px 10px;margin:5px 0;font-weight:700">RESUME</div><div style="border:1px solid #d2f0ff55;padding:7px 10px;margin:5px 0">STATUS</div><div style="border:1px solid #d2f0ff55;padding:7px 10px;margin:5px 0">SETTINGS</div><div style="border:1px solid #d2f0ff55;padding:7px 10px;margin:5px 0">QUIT TO TITLE</div></div>
+<div class="wrist"><div class="pnl" style="position:relative;padding:5px 8px"><b>LV 01 · E</b><div class="bar" style="background:#e5383b"></div><div class="bar" style="background:#2fb6ff;width:70%"></div></div><div class="arm"></div></div></div>
+<div class="cap"><h3>4 · Tutorial room: pause, Status &amp; HUD</h3><p>Learn the pause menu (new System style) and that HP/MP live on your wrist. Then a gate opens at the end of the hall.</p><div class="ctl">Hold B: pause · Tap B: Status · Hands: palm up + pinch</div></div></div>
+
+<div class="slide"><div class="frame"><span class="badge new">NEW</span><div class="hall"></div><div class="flr"></div>
+<div class="gate" style="left:42%;top:14%;width:16%;height:56%"></div>
+<div class="pnl" style="left:6%;top:12%;width:240px"><b>! TRAINING · 6 / 6</b><i>Walk into the gate.</i><div style="margin-top:6px;color:#7fd8ff">or press A when close</div></div></div>
+<div class="cap"><h3>5 · Into your first gate</h3><p>"Just an E-rank gate." You step in; the swirl fills your view.</p><div class="ctl">Walk in · A</div></div></div>
+
+<div class="slide"><div class="frame"><span class="badge built">BUILT</span><img src="/files/temple-2-tablet.png"></div>
+<div class="cap"><h3>6 · The double dungeon: the laws</h3><p>The entrance seals. Obey the laws with your body: kneel, bow, then kneel + bow and freeze while the statue's eyes glow.</p><div class="ctl">Full body, or Buttons: A kneel · B bow · trigger praise · grip freeze</div></div></div>
+
+<div class="slide"><div class="frame"><span class="badge built">BUILT</span><img src="/files/temple-5-finale.png"></div>
+<div class="cap"><h3>7 · The statues wake (60 s)</h3><p>Grab the dagger, dodge and parry. You can't die; at the edge of death…</p><div class="ctl">Same controls you learned in the tutorial</div></div></div>
+
+<div class="slide"><div class="frame"><span class="badge built">BUILT</span><img src="/files/temple-6-notification.png"></div>
+<div class="cap"><h3>8 · The System chooses you</h3><p>NOTIFICATION blinks in: you have met the conditions to become a Player. ACCEPT → white.</p><div class="ctl">Trigger / A / pinch</div></div></div>
+
+<div class="slide"><div class="frame"><span class="badge built">BUILT</span><img src="/files/opening-wake-status.png"></div>
+<div class="cap"><h3>9 · Wake up in your room</h3><p>Your real room at full brightness (passthrough). Status blinks in: Level 1, Job none.</p><div class="ctl">A / B: close</div></div></div>
+
+<div class="slide"><div class="frame"><span class="badge new">NEW</span><div class="room"></div><div class="person"></div>
+<div class="pnl" style="left:56%;top:10%;width:230px"><b>! QUEST INFO</b><i>Daily Quest</i><div>Push-ups 6 / 10<br>Sit-ups 0 / 10<br>Squats 0 / 5 · Punches 0 / 10</div></div></div>
+<div class="cap"><h3>10 · Daily Quest (real exercise)</h3><p>Push-ups, sit-ups, then squats and punches, counted by the headset. Reward: stat points, full HP. Skip it → Penalty Zone.</p><div class="ctl">Full body, or Buttons: A per rep</div></div></div>
+
+<div class="slide"><div class="frame"><span class="badge built">BUILT</span><img src="/files/gate-e.png"></div>
+<div class="cap"><h3>11 · A gate opens on your wall</h3><p>Alert: A GATE HAS OPENED · Rank E. A realistic blue tear 30 cm off your real wall (or 2 m ahead), inside your boundary.</p><div class="ctl">Walk in · A when close</div></div></div>
+
+<div class="slide"><div class="frame"><span class="badge new">NEW</span><div class="black"></div><div class="flr"></div>
+<div class="gob" style="left:20%"></div><div class="gob" style="left:62%"></div><div class="gob" style="left:72%;height:18%"></div>
+<div class="wrist"><div class="pnl" style="position:relative;padding:5px 8px"><b>LV 01 · E</b><div class="bar" style="background:#e5383b;width:80%"></div><div class="bar" style="background:#2fb6ff;width:60%"></div></div><div class="arm"></div></div></div>
+<div class="cap"><h3>12 · Clear the gate (VR)</h3><p>Goblins and kobolds in waves. Real sword swings; glance at your wrist for HP.</p><div class="ctl">Swing · grip to block/parry · stick to move</div></div></div>
+
+<div class="slide"><div class="frame"><span class="badge new">NEW</span><div class="black"></div><div class="flr"></div><div class="redring"></div><div class="boss"></div>
+<div class="pnl" style="left:38%;top:6%;width:200px;text-align:center"><b>GOBLIN CHIEF</b><div class="bar" style="background:#e5383b"></div></div></div>
+<div class="cap"><h3>13 · Boss: Goblin Chief</h3><p>Red ring on the ground = heavy attack coming (0.9 s). Parry it or step out (slow-mo the first time).</p></div></div>
+
+<div class="slide"><div class="frame"><span class="badge new">NEW</span><div class="black"></div>
+<div class="pnl" style="left:10%;top:30%;width:240px"><b>! SYSTEM</b><i>LEVEL UP</i><div>Level 01 → 02 · +5 points</div></div>
+<div class="pnl" style="left:54%;top:30%;width:240px"><b>! SYSTEM</b><i>GATE CLEARED</i><div>Exit: the portal is open</div></div></div>
+<div class="cap"><h3>14 · Level up · gate cleared</h3><p>Notices blink in off to the side, then the exit portal takes you home.</p></div></div>
+
+<div class="slide"><div class="frame"><span class="badge new">NEW</span><div class="room"></div>
+<div class="pnl" style="left:34%;top:14%;width:260px"><b>STATUS</b><i>LV 02 · 5 points available</i><div>STR 10 [+] · AGI 10 [+] · VIT 10 [+]</div></div></div>
+<div class="cap"><h3>15 · Home: spend points → next day</h3><p>Back in your bright room. Spend points; tomorrow's Daily Quest and gate repeat the loop.</p><div class="ctl">Tap B: Status · trigger/pinch on +</div></div></div>
+
+</div>
+<script>
+  const s=[...document.querySelectorAll('.slide')],nav=document.getElementById('nav');let i=0;
+  s.forEach((_,k)=>{const b=document.createElement('button');b.textContent=k+1;b.onclick=()=>show(k);nav.appendChild(b)});
+  const bs=[...nav.children];
+  function show(n){i=(n+s.length)%s.length;s.forEach((x,k)=>x.classList.toggle('on',k===i));bs.forEach((x,k)=>x.classList.toggle('on',k===i));}
+  document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(i+1);if(e.key==='ArrowLeft')show(i-1);});show(0);
+</script>

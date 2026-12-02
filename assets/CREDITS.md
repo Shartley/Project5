@@ -33,3 +33,7 @@ Rebuild with Blender 5.x:
 ```bash
 blender -b --factory-startup -P tools/blender/goblin.py -- <out_dir> full
 ```
+
+## Fonts
+
+- Oxanium (Severin Meyer) and Exo 2 (Natanael Gama), SIL Open Font License 1.1, from github.com/google/fonts. Licences in assets/fonts/.

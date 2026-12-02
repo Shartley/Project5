@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Double dungeon, Status, loop</title>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,500;0,700;1,700&family=Oxanium:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{--b:#2fb6ff;--b2:#7fd8ff}
+  *{box-sizing:border-box} body{margin:0;background:#000;color:#e9f6ff;font-family:"Exo 2",system-ui,sans-serif}
+  .bar{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;background:rgba(0,0,0,.85)}
+  .bar button{font:700 12px "Oxanium";letter-spacing:.12em;padding:8px 14px;border:1px solid #2fb6ff88;background:transparent;color:#bfe9ff;cursor:pointer}
+  .bar button.on{background:var(--b);color:#00121e}
+  .tab{display:none;min-height:calc(100vh - 54px);position:relative;overflow:hidden}.tab.on{display:block}
+
+  /* ---------- DOUBLE DUNGEON ---------- */
+  .temple{height:calc(100vh - 54px);min-height:560px;background:radial-gradient(70% 60% at 50% 35%,#1b2430 0%,#070a0f 55%,#000 85%)}
+  .tfloor{position:absolute;left:0;right:0;bottom:0;height:42%;background:
+      repeating-linear-gradient(90deg,#0e1218 0 2px,transparent 2px 70px),
+      repeating-linear-gradient(0deg,#0e1218 0 2px,transparent 2px 46px),linear-gradient(#141a22,#07090c);
+      transform:perspective(500px) rotateX(55deg);transform-origin:bottom}
+  .colossus{position:absolute;left:50%;top:7%;transform:translateX(-50%);width:min(320px,58vw);height:52%}
+  .colossus .body{position:absolute;inset:18% 12% 0;background:linear-gradient(#5b6270,#2c313a);border-radius:44% 44% 8% 8%;box-shadow:inset 0 -30px 60px #0008}
+  .colossus .head{position:absolute;left:50%;top:0;transform:translateX(-50%);width:28%;height:26%;background:linear-gradient(#6a7180,#3a3f4a);border-radius:46% 46% 40% 40%}
+  .colossus .eye{position:absolute;top:10%;width:5%;height:2.4%;background:#ff2a2a;box-shadow:0 0 14px 4px #ff2a2a;border-radius:2px;opacity:0;animation:eyes 5s infinite}
+  .colossus .eye.l{left:43%}.colossus .eye.r{left:52%}
+  @keyframes eyes{0%,55%{opacity:0}60%,90%{opacity:1}100%{opacity:0}}
+  .throne{position:absolute;left:50%;top:44%;transform:translateX(-50%);width:min(420px,76vw);height:16%;background:linear-gradient(#3b414c,#1a1e25)}
+  .ring .st{position:absolute;bottom:30%;width:34px;height:120px;background:linear-gradient(#59606d,#252a32);border-radius:40% 40% 4px 4px}
+  .ring .st::before{content:"";position:absolute;left:50%;top:-22px;transform:translateX(-50%);width:20px;height:24px;border-radius:50%;background:#626a77}
+  .ring .st.s{transform:scale(.7)}.ring .st.xs{transform:scale(.5);bottom:36%}
+  .tablet{position:absolute;right:6%;top:16%;width:min(250px,40vw);padding:16px 18px;background:linear-gradient(#3a3027,#211a14);border:2px solid #5d4a36;color:#d7c6a8;font:600 13px/1.6 "Oxanium";letter-spacing:.06em;box-shadow:0 10px 30px #000}
+  .tablet b{display:block;font-size:11px;letter-spacing:.3em;color:#a68d6c;margin-bottom:6px}
+  .door2{position:absolute;left:6%;top:30%;width:70px;height:130px;border:3px solid #3a3f48;border-bottom:none;background:#020305}
+  .door2::after{content:"SEALED";position:absolute;left:0;right:0;bottom:-20px;text-align:center;font:700 10px "Oxanium";letter-spacing:.3em;color:#ff6b6e}
+  .cap{position:absolute;left:14px;bottom:12px;font:600 12px "Oxanium";letter-spacing:.24em;color:#8ea3b8}
+
+  /* ---------- STATUS (from reference) ---------- */
+  .stwrap{display:grid;place-items:center;padding:40px 16px;min-height:calc(100vh - 54px);background:radial-gradient(70% 60% at 50% 40%,#0a1724,#000 80%)}
+  .status{position:relative;width:min(760px,96vw);padding:26px;background:
+      repeating-linear-gradient(118deg,rgba(127,216,255,.05) 0 1px,transparent 1px 7px),
+      radial-gradient(120% 90% at 25% 15%,rgba(25,70,110,.55),rgba(2,6,12,.94) 62%),#02060c;
+      border:1px solid rgba(210,240,255,.55);box-shadow:inset 0 0 50px rgba(47,182,255,.12)}
+  .status::before,.status::after{content:"";position:absolute;left:-14px;right:-14px;height:10px;border:2px solid #cfefff;box-shadow:0 0 12px #2fb6ff,0 0 30px #2fb6ff88}
+  .status::before{top:-14px;border-bottom:none;clip-path:polygon(0 0,8% 0,10% 100%,90% 100%,92% 0,100% 0,100% 100%,0 100%)}
+  .status::after{bottom:-14px;border-top:none}
+  .top{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+  .tag{border:1px solid #d9f2ff;padding:8px 26px;font:700 30px "Oxanium";letter-spacing:.14em;text-shadow:0 0 10px var(--b2)}
+  .lvl{display:flex;align-items:flex-end;gap:10px}
+  .lvl .n{font:700 64px/0.9 "Oxanium";color:#dff6ff;text-shadow:0 0 12px var(--b2),0 0 28px var(--b)}
+  .lvl .t{font:600 14px "Oxanium";letter-spacing:.2em;padding-bottom:8px}
+  .meta{font:600 13px "Exo 2";line-height:1.7}.meta small{font-size:10px;letter-spacing:.16em;opacity:.8;margin-right:4px}.meta b{font-size:16px}
+  .boxes{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:22px}
+  @media (max-width:620px){.boxes{grid-template-columns:1fr}}
+  .box{border:1px solid rgba(210,240,255,.5);padding:16px 18px}
+  .barrow{display:flex;align-items:center;gap:10px;margin:10px 0}
+  .ic{width:22px;text-align:center;font:700 16px "Exo 2";color:#e9f6ff;text-shadow:0 0 8px var(--b2)}
+  .lab{font:700 11px "Oxanium";letter-spacing:.12em;width:28px}
+  .pill{flex:1;height:12px;border:1.5px solid #d9f2ff;border-radius:999px;padding:2px}
+  .pill i{display:block;height:100%;border-radius:999px;background:#eaf8ff;box-shadow:0 0 8px var(--b2)}
+  .val{font:600 11px "Oxanium";min-width:70px;text-align:right}
+  .fat{font:700 12px "Oxanium";letter-spacing:.1em;margin-top:8px;text-align:right}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px}
+  .st{display:flex;align-items:center;gap:8px;font:700 18px "Oxanium";letter-spacing:.06em;text-shadow:0 0 8px var(--b2)}
+  .st .v{margin-left:auto;font-size:22px}
+  .pts{grid-column:1/-1;display:flex;justify-content:flex-end;align-items:center;gap:8px;font:600 10px "Oxanium";letter-spacing:.1em}
+  .pts b{font:700 30px "Oxanium";text-shadow:0 0 10px var(--b2)}
+
+  /* ---------- LOOP ---------- */
+  .loop{padding:24px 16px 40px;max-width:980px;margin:0 auto}
+  .loop h3{font:700 16px "Oxanium";letter-spacing:.2em;color:var(--b2)}
+  .flow{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+  .node{flex:1 1 150px;border:1px solid #2fb6ff66;padding:12px;background:#041019}
+  .node .w{font:700 10px "Oxanium";letter-spacing:.2em;color:#ffc94a}
+  .node h4{margin:6px 0;font:700 15px "Oxanium";letter-spacing:.06em}
+  .node p{margin:0;font-size:13px;line-height:1.45;color:#bcd3e4}
+  .arrow{align-self:center;color:var(--b);font:700 18px "Oxanium"}
+</style></head><body>
+<div class="bar">
+  <button class="on" data-t="0">DOUBLE DUNGEON · LOOK</button>
+  <button data-t="1">STATUS · FROM YOUR REFERENCE</button>
+  <button data-t="2">GAMEPLAY LOOP</button>
+</div>
+
+<section class="tab on">
+  <div class="temple">
+    <div class="tfloor"></div>
+    <div class="colossus"><div class="body"></div><div class="head"></div><div class="eye l"></div><div class="eye r"></div></div>
+    <div class="throne"></div>
+    <div class="ring">
+      <div class="st" style="left:14%"></div><div class="st s" style="left:24%"></div><div class="st xs" style="left:33%"></div>
+      <div class="st xs" style="right:33%"></div><div class="st s" style="right:24%"></div><div class="st" style="right:14%"></div>
+    </div>
+    <div class="door2"></div>
+    <div class="tablet"><b>LAWS OF THE TEMPLE</b>I. Kneel before the throne.<br>II. Give praise to the one above.<br>III. Prove your faith.<br>…the rest is worn away</div>
+    <div class="cap">A colossal seated statue · a ring of stone figures · the entrance seals · its eyes light up when a law is broken</div>
+  </div>
+</section>
+
+<section class="tab">
+  <div class="stwrap"><div class="status">
+    <div class="top">
+      <div class="tag">STATUS</div>
+      <div class="lvl"><span class="n">01</span><span class="t">LEVEL</span></div>
+      <div class="meta"><small>JOB:</small><b>None</b><br><small>TITLE:</small><b>None</b></div>
+    </div>
+    <div class="boxes">
+      <div class="box">
+        <div class="barrow"><span class="ic">✚</span><span class="lab">HP</span><span class="pill"><i style="width:100%"></i></span><span class="val">100/100</span></div>
+        <div class="barrow"><span class="ic">◈</span><span class="lab">MP</span><span class="pill"><i style="width:100%"></i></span><span class="val">20/20</span></div>
+        <div class="fat">FATIGUE: 0</div>
+      </div>
+      <div class="box"><div class="stats">
+        <div class="st"><span class="ic">⟛</span>STR:<span class="v">10</span></div>
+        <div class="st"><span class="ic">♥</span>VIT:<span class="v">10</span></div>
+        <div class="st"><span class="ic">➶</span>AGI:<span class="v">10</span></div>
+        <div class="st"><span class="ic">✦</span>INT:<span class="v">10</span></div>
+        <div class="st"><span class="ic">◉</span>PER:<span class="v">10</span></div>
+        <div class="pts">AVAILABLE<br>ABILITY POINTS <b>0</b></div>
+      </div></div>
+    </div>
+  </div></div>
+</section>
+
+<section class="tab"><div class="loop">
+  <h3>THE OPENING (once)</h3>
+  <div class="flow">
+    <div class="node"><div class="w">VR · 5–8 MIN</div><h4>1. Double dungeon</h4><p>You are a weak E-rank hunter. Survive the temple by obeying its laws with your body: kneel, bow, stay still when watched, find the way out.</p></div><div class="arrow">→</div>
+    <div class="node"><div class="w">VR · CLIMAX</div><h4>2. The System chooses you</h4><p>Near death, a NOTIFICATION blinks in. Accept, and everything goes white.</p></div><div class="arrow">→</div>
+    <div class="node"><div class="w">AR · YOUR ROOM</div><h4>3. Wake up</h4><p>You wake in your real room. The Status window appears: Level 1, Job: None.</p></div><div class="arrow">→</div>
+    <div class="node"><div class="w">AR · REAL EXERCISE</div><h4>4. First Daily Quest</h4><p>Push-ups, sit-ups, squats, punches, counted by the headset. Reward: stat points.</p></div>
+  </div>
+  <h3 style="margin-top:28px">THE DAY-TO-DAY LOOP</h3>
+  <div class="flow">
+    <div class="node"><div class="w">AR</div><h4>Daily Quest</h4><p>Real exercise in your room. Skip it and the Penalty Zone opens.</p></div><div class="arrow">→</div>
+    <div class="node"><div class="w">AR</div><h4>Spend points</h4><p>Open Status, put points into STR, AGI, VIT, INT, PER.</p></div><div class="arrow">→</div>
+    <div class="node"><div class="w">AR → VR</div><h4>A gate opens on your wall</h4><p>Alert with its rank. Walk through it.</p></div><div class="arrow">→</div>
+    <div class="node"><div class="w">VR</div><h4>Clear the gate</h4><p>Sword combat with your real arms. Boss at the end.</p></div><div class="arrow">→</div>
+    <div class="node"><div class="w">VR</div><h4>Level up · Arise</h4><p>XP, loot, and later: extract a shadow soldier from the boss.</p></div><div class="arrow">↺</div>
+  </div>
+</div></section>
+
+<script>
+  const b=[...document.querySelectorAll('.bar button')],t=[...document.querySelectorAll('.tab')];
+  b.forEach((x,i)=>x.onclick=()=>{b.forEach((y,k)=>y.classList.toggle('on',k===i));t.forEach((y,k)=>y.classList.toggle('on',k===i));});
+</script>
+</body></html>

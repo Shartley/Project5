@@ -49,8 +49,8 @@ Progress lasts for the current launch. F1 > **Reset entire session** restores th
 | Space | Dash; defaults backward without a movement key |
 | E | Start workout while on the blue pad |
 | Space / J or K during workout | Squat / punch on the beat |
-| Tab | Stats, permanent point spending, and potions |
-| Esc or Tab > Armory | Choose a weapon |
+| Tab | Opens the floating Status window: stats and permanent point spending (B in VR) |
+| Esc > Armory (at home) | Choose a weapon |
 | 1 / 2 / 3 | Health potion / mana potion / Fatigue tonic |
 | Esc | Pause; Training in hub, Abandon during workout, Leave in training |
 | F1 | Debug test panel |
@@ -65,7 +65,14 @@ The pause and status menus freeze gameplay. Close them to resume healing, recove
 4. **Fast mastery check:** F1 > Set up 6 Perfect / 3 late round. Parry the next Goblin attack. F1 also simulates gate clears and stored shadows to test the unlocked enemy catalog.
 5. **Penalty:** reset, begin a workout, and choose Esc > Abandon. Survive 180 seconds; one Centipede spawns every 15 seconds, with at most four alive. F1 > Advance Penalty clock 30 seconds skips waiting while retaining the production duration. Survival grants 50 XP; death grants none. Both return to the hub and open portals.
 6. **Reset:** F1 > Reset entire session clears XP, stats, inventory, workout status, unlocks, and mastery.
-7. **Goblin Warren (Rickey's combat and enemies):** once the workout or Penalty Zone opens the portals, walk into the hub portal. Room 1 (3 Kobolds, 1 Goblin), Room 2 (3 Goblins, 2 Kobolds) and the Goblin Chieftain come out of the dark at the far end one at a time, at most 6 alive and 2 attacking. Enemies circle at 3 m until they get an attack token. Head hits deal ×2, limbs ×0.6, crits ×1.5 (gold numbers); a hit for 25% of max HP staggers; a parry stuns for 1.5 s with 0 armor. Kills give XP × gate rank and can drop potions; bodies stay 6 s. At half HP the Chieftain winds up faster and calls 2 Kobolds once. Clearing the boss registers the gate clear (Rank D) and opens an exit portal home. Pause > Leave the Goblin Warren returns early. The rooms play as waves in one arena; Samaii's gate.gd replaces that travel.
+7. **The opening and the gate run:** the game opens on the AWAKENING title card, then the training hall (six lessons: select, walk, grab the dagger off its stand, hit the dummy then block, dodge an orb, open Status), the practice dungeon, and a white fade that wakes you in the AR room. Do the Daily Quest (push-ups, sit-ups, then the workout) and a gate opens in the room; walk into it or press A. Room 1 (3 Kobolds, 1 Goblin) and Room 2 (3 Goblins, 2 Kobolds) come out of the dark one at a time, at most 6 alive and 2 attacking, then the **GOBLIN CHIEF** walks in: a goblin 1.6 times the size with six times the HP and its own HP bar. Its heavy attack is telegraphed by a red ring on the floor that closes in over a 0.9 s wind-up; parry it (dagger up, grip held and the blade near your head), or lean, duck or teleport out of the ring. The first one slows time and tells you how. Enemies circle at 3 m until they get an attack token. Head hits deal x2, limbs x0.6, crits x1.5; a parry stuns for 1.5 s. In VR a hit is the dagger moving faster than 1.5 m/s into the enemy, and the dagger stays in your hand after pickup. When the Chief falls, GATE CLEARED shows and an exit portal opens; step in to return to the bright AR room. Leaving mid-run (Pause > Leave, or dying) ends the run without clearing the gate, which stays open in the room. The Chief does not stagger and winds up faster below half HP. Clearing it registers the gate clear (Rank D).
+
+8. **Opening and saving:** the game opens on the AWAKENING title card. A first run plays the training hall (six lessons), the practice dungeon, then a white fade and the wake in your room (Status, then the Daily Quest). Progress saves automatically (level-ups, gate clears, the job change, ARISE, settings, quit to title); next time the card shows **CONTINUE** (home, state restored), **NEW GAME** (asks before erasing) and **SKIP OPENING**.
+9. **Daily Quest window:** when Status closes, a System window opens ahead of you with the Daily Quest. Accept (click it, or press E) starts Rocky's workout and the window moves to the left (and up in VR) to show your reps; Later (or Esc) dismisses it, and the pause menu's Daily Quest button brings it back.
+
+10. **Gate alert:** when the portals open, the System announces the gate (ALERT, Rank E, Goblin Warren) in a window ahead of you once no other window is up; press OK (click, E or Enter; trigger or A in VR), or Esc, to dismiss it.
+
+11. **System notices:** a level-up shows a small LEVEL UP window (level, points, HP restored) and clearing the warren shows GATE CLEARED, off to the side of your view; they have no buttons, fade after a few seconds, and wait while a menu, the opening or another System window is up.
 
 8. **Weapons:** Esc > **Armory**. Equip the Iron Shortsword, enter Training and attack: the toast shows 12 damage instead of the dagger's 10. F1 > **Simulate Warren clear** grants the Steel Dagger and Knight's Longsword; they stay refused until Strength is 12 and 14 (F1 > +5 stat points, then Tab > +). F1 > **Unlock all weapons** skips the Warren.
 
@@ -137,16 +144,19 @@ The **Quest Debug** Android preset targets ARM64 and core OpenXR using Godot's p
 
 | Quest input | Action |
 | --- | --- |
-| Left stick / click | Move / sprint (also in the hub until passthrough exists) |
+| Left stick / click | Move / sprint outside hub (with one controller: the stick walks up and down, a sideways flick snap-turns 30 degrees, grip + push forward teleports; "Controllers: Both / One" in the pause menu forces it) |
 | Right stick | 45-degree snap turn; scroll when a menu is open |
-| Menu / X / A | Pause / stats / start workout |
+| Left menu / B / A | Pause / Status (hold B for 0.8 s to pause) / start workout |
 | Right aim ray + trigger, or controller tip poke | Select menu buttons |
 | Headset height | Squat below 80% of calibrated height, then above 95%, taking at least 0.8 seconds |
 | Controller strike on glowing pad | Punch at 2.5 m/s or faster |
-| Hold right grip and swing | Attack. A touch counts once the blade has moved 0.3 m within 0.25 s, at most once per enemy every 0.25 s; faster swings hit harder (swing = (blade speed − 1.5) ÷ 3.5, up to 1.2). Hits buzz the controller |
-| Right grip, blade in the attack's path | Block; striking the enemy's club or spear at 2 m/s within the parry window earns Perfect |
-| Menu or X > Armory, then right grip on a hilt | Take a weapon from the shelf (or use the Armory buttons) |
+| Right grip with the dagger within 0.8 m of your head, between you and the enemy | Block; a parry is the blade touching the enemy's weapon at 2 m/s within the parry window |
+| One controller (right only) | Stick up/down walks, a sideways flick snap-turns, grip + push forward teleports, grip blocks, A interacts; the left controller is never needed |
+| Hands (no controllers) | Pinch to select and pick up, close your hand to block, point and flick to turn, pinch at the floor to teleport, palm up and pinch to pause |
+| Swing the blade faster than 1.5 m/s | Attack, at most once per enemy every 0.25 s; faster swings hit harder (up to x1.2). Hits buzz the controller |
+| Pause (hold B) > Armory, at home, then right grip on a hilt | Take a weapon from the shelf (or use the Armory buttons) |
 | Mana Bow (left hand): right trigger on the string, pull back, let go | Shoot a mana arrow (2 MP) |
+| Mana Bow with one controller or hands | Hold the trigger (or pinch) to draw, let go to shoot where the bow points |
 | Left grip + 0.25 m lunge in 0.2 seconds | Dash |
 | Stats > Hold potion, then left grip + bottle to mouth | Consume potion |
 
@@ -172,3 +182,5 @@ The [implementation plan](docs/ROCKY_IMPLEMENTATION_PLAN.md) records the origina
 | Name | GitHub |
 | --- | --- |
 | Rickey Johnson | [rickeyjohnson](https://github.com/rickeyjohnson) |
+
+**AR on the Quest:** the hub is passthrough, so you stand in your own room; dungeons stay VR. See [docs/how-to-run.md](docs/how-to-run.md#ar-on-the-quest).

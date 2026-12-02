@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="EnemyDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "iron_warden"
+display_name = "IRON WARDEN"
+health = 105.0
+damage = 24.0
+armor = 6.0
+speed = 1.4
+reach = 1.45
+windup = 1.0
+color = Color(0.45,0.47,0.52, 1)
+base_xp = 220
+boss = true
+stun_time = 2.5

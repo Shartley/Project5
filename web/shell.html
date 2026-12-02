@@ -9,8 +9,9 @@
   <style>
     :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; color: #dadada; background: #0b1a2e; }
     * { box-sizing: border-box; }
+    html, body { overscroll-behavior: none; }
     body { margin: 0; overflow: hidden; }
-    #canvas { display: block; width: 100vw; height: 100vh; outline: none; }
+    #canvas { display: block; width: 100vw; height: 100vh; outline: none; touch-action: none; }
     #loading { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: #0b1a2e; }
     #loading[hidden] { display: none; }
     .card { width: min(600px, 100%); padding: 40px; border: 1px solid #295274; border-radius: 12px; background: #102238; }
@@ -57,6 +58,11 @@
       if (['F1', 'Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
     });
     canvas.addEventListener('contextmenu', event => event.preventDefault());
+    // Trackpads: a two-finger swipe must not page Back out of the game, and a pinch must not zoom it.
+    canvas.addEventListener('wheel', event => event.preventDefault(), { passive: false });
+    document.addEventListener('gesturestart', event => event.preventDefault());
+    // A click always gives the keyboard back to the game (WASD stops when focus wanders off).
+    canvas.addEventListener('mousedown', () => canvas.focus());
     play.addEventListener('click', async () => {
       play.disabled = true;
       progress.hidden = false;

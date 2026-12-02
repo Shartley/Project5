@@ -13,3 +13,5 @@ class_name EnemyDefinition
 @export var base_xp: int = 25
 ## Bosses do not stagger, drop 2 health potions, and wind up faster below half HP.
 @export var boss: bool = false
+## Seconds it stays stunned (and takes full damage) after a parry.
+@export var stun_time: float = 1.5

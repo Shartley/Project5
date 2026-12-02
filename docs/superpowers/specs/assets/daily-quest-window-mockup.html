@@ -1,0 +1,119 @@
+<h2>The Daily Quest window</h2>
+<p class="subtitle">Two looks for the same window, floating in your room. Press "Play the opening" to see it unfold. Click the look you like.</p>
+
+<style>
+  .room { position: relative; height: 420px; border-radius: 10px; overflow: hidden;
+          background: radial-gradient(120% 90% at 50% 110%, #3a3f48 0%, #23272e 45%, #15181d 100%); }
+  .room::before { content: ""; position: absolute; inset: 0;
+          background: linear-gradient(90deg, rgba(255,255,255,.03) 0 1px, transparent 1px 100%) 0 0/160px 100%,
+                      linear-gradient(0deg, rgba(0,0,0,.35), transparent 40%); }
+  .room .tag { position: absolute; left: 12px; top: 10px; font: 600 11px/1 system-ui; letter-spacing: .14em; color: #9aa3ad; text-transform: uppercase; }
+  .stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; perspective: 900px; }
+
+  /* A: System hologram */
+  .holo { width: 330px; color: #dadada; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+          background: linear-gradient(180deg, rgba(11,26,46,.86), rgba(11,26,46,.72));
+          border: 1px solid rgba(63,184,255,.75); box-shadow: 0 0 18px rgba(63,184,255,.45), inset 0 0 22px rgba(63,184,255,.12);
+          padding: 16px 18px 14px; position: relative; transform: rotateX(4deg); }
+  .holo::before, .holo::after { content: ""; position: absolute; width: 16px; height: 16px; border: 2px solid #3fb8ff; }
+  .holo::before { left: -4px; top: -4px; border-right: none; border-bottom: none; }
+  .holo::after { right: -4px; bottom: -4px; border-left: none; border-top: none; }
+  .holo .head { display: flex; align-items: center; gap: 8px; font-size: 11px; letter-spacing: .22em; color: #3fb8ff; font-weight: 700; }
+  .holo .head i { width: 9px; height: 9px; background: #3fb8ff; transform: rotate(45deg); box-shadow: 0 0 8px #3fb8ff; }
+  .holo h4 { margin: 8px 0 10px; font-size: 17px; letter-spacing: .08em; color: #fff; text-align: center;
+             border-top: 1px solid rgba(63,184,255,.35); border-bottom: 1px solid rgba(63,184,255,.35); padding: 6px 0; }
+  .row { display: flex; justify-content: space-between; font-size: 13px; padding: 3px 2px; }
+  .row b { font-weight: 600; color: #fff; }
+  .row.done b { color: #3fb8ff; }
+  .reward { margin-top: 10px; font-size: 12px; color: #ffc94a; }
+  .warn { margin-top: 6px; font-size: 12px; color: #ff8a8c; display: flex; gap: 6px; }
+  .buttons { display: flex; gap: 10px; justify-content: center; margin-top: 12px; }
+  .holo .btn { font-size: 12px; letter-spacing: .12em; padding: 6px 18px; border: 1px solid #3fb8ff; color: #fff; background: rgba(63,184,255,.16); }
+  .holo .btn.ghost { background: transparent; color: #9fd8ff; border-color: rgba(63,184,255,.45); }
+
+  /* B: Quest-style panel with System glow */
+  .panel { width: 330px; color: #e8ecf0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+           background: rgba(20,24,30,.82); border-radius: 18px; padding: 18px 20px 16px;
+           box-shadow: 0 10px 30px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.08), 0 -2px 0 0 #3fb8ff inset; transform: rotateX(4deg); }
+  .panel .head { font-size: 12px; color: #3fb8ff; font-weight: 700; letter-spacing: .06em; }
+  .panel h4 { margin: 4px 0 12px; font-size: 19px; color: #fff; }
+  .panel .row { background: rgba(255,255,255,.05); border-radius: 8px; margin: 4px 0; padding: 6px 10px; }
+  .panel .btn { font-size: 13px; padding: 8px 20px; border-radius: 999px; background: #3fb8ff; color: #06121f; font-weight: 700; }
+  .panel .btn.ghost { background: rgba(255,255,255,.1); color: #e8ecf0; }
+
+  /* opening animation: a line of light unfolds into the window */
+  .unfold { animation: unfold 900ms cubic-bezier(.2,.8,.2,1) both; transform-origin: center; }
+  .unfold > * { animation: fadein 400ms 650ms both; }
+  @keyframes unfold { 0% { clip-path: inset(49.5% 50% 49.5% 50%); opacity: .2; }
+                      45% { clip-path: inset(49.5% 0 49.5% 0); opacity: 1; }
+                      100% { clip-path: inset(0 0 0 0); opacity: 1; } }
+  @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+  .replay { margin-top: 10px; }
+
+  .follow svg { width: 100%; height: auto; display: block; }
+</style>
+
+<div class="cards">
+  <div class="card" data-choice="hologram" onclick="toggleSelect(this)">
+    <div class="room"><span class="tag">your room (passthrough)</span>
+      <div class="stage"><div class="holo unfold" id="winA">
+        <div class="head"><i></i>QUEST INFO</div>
+        <h4>DAILY QUEST · BODY TRAINING</h4>
+        <div class="row done"><span>Squats</span><b>5 / 5</b></div>
+        <div class="row"><span>Punches</span><b>3 / 10</b></div>
+        <div class="row"><span>Squats</span><b>0 / 5</b></div>
+        <div class="row"><span>Punches</span><b>0 / 10</b></div>
+        <div class="reward">REWARD · +3 stat points · full HP · gates open</div>
+        <div class="warn"><span>⚠</span><span>Leave it unfinished and the Penalty Zone opens</span></div>
+        <div class="buttons"><span class="btn">ACCEPT</span><span class="btn ghost">LATER</span></div>
+      </div></div>
+    </div>
+    <div class="card-body"><h3>A. System hologram</h3><p>Dark glass with a glowing blue frame and corner brackets. Closest to the anime's feel.</p></div>
+  </div>
+  <div class="card" data-choice="quest-panel" onclick="toggleSelect(this)">
+    <div class="room"><span class="tag">your room (passthrough)</span>
+      <div class="stage"><div class="panel unfold" id="winB">
+        <div class="head">◆ QUEST INFO</div>
+        <h4>Daily Quest · Body Training</h4>
+        <div class="row done"><span>Squats</span><b>5 / 5</b></div>
+        <div class="row"><span>Punches</span><b>3 / 10</b></div>
+        <div class="row"><span>Squats</span><b>0 / 5</b></div>
+        <div class="row"><span>Punches</span><b>0 / 10</b></div>
+        <div class="reward">Reward · +3 stat points · full HP · gates open</div>
+        <div class="warn"><span>⚠</span><span>Leave it unfinished and the Penalty Zone opens</span></div>
+        <div class="buttons"><span class="btn">Accept</span><span class="btn ghost">Later</span></div>
+      </div></div>
+    </div>
+    <div class="card-body"><h3>B. Quest-style panel</h3><p>Rounded, softer panel like Meta Quest's own windows, with a System-blue glow.</p></div>
+  </div>
+</div>
+<button class="mock-button replay" onclick="for (const id of ['winA','winB']) { const w = document.getElementById(id); w.classList.remove('unfold'); void w.offsetWidth; w.classList.add('unfold'); }">Play the opening again</button>
+
+<h3 style="margin-top:28px">How it follows you (seen from above)</h3>
+<div class="mockup follow"><div class="mockup-body">
+<svg viewBox="0 0 900 230" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, sans-serif" font-size="13">
+  <g id="f1">
+    <text x="150" y="22" text-anchor="middle" fill="currentColor" font-weight="600">1. It opens in front of you</text>
+    <path d="M150 190 L80 70 A140 140 0 0 1 220 70 Z" fill="#3fb8ff" opacity=".12"/>
+    <rect x="110" y="72" width="80" height="8" rx="2" fill="#3fb8ff"/>
+    <circle cx="150" cy="190" r="14" fill="#9aa3ad"/><path d="M150 176 l-6 -10 h12 z" fill="#9aa3ad"/>
+    <text x="150" y="222" text-anchor="middle" fill="currentColor" opacity=".75">about 1.2 m away, eye level</text>
+  </g>
+  <g id="f2" transform="translate(300 0)">
+    <text x="150" y="22" text-anchor="middle" fill="currentColor" font-weight="600">2. Look away: it stays put</text>
+    <path d="M150 190 L255 110 A140 140 0 0 0 210 60 Z" fill="#3fb8ff" opacity=".12"/>
+    <rect x="110" y="72" width="80" height="8" rx="2" fill="#3fb8ff" opacity=".55"/>
+    <circle cx="150" cy="190" r="14" fill="#9aa3ad"/><path d="M162 182 l10 -5 l-2 13 z" fill="#9aa3ad"/>
+    <text x="150" y="222" text-anchor="middle" fill="currentColor" opacity=".75">it's in your room, not on your face</text>
+  </g>
+  <g id="f3" transform="translate(600 0)">
+    <text x="150" y="22" text-anchor="middle" fill="currentColor" font-weight="600">3. After a moment it glides back</text>
+    <path d="M150 190 L255 110 A140 140 0 0 0 210 60 Z" fill="#3fb8ff" opacity=".12"/>
+    <rect x="110" y="72" width="80" height="8" rx="2" fill="#3fb8ff" opacity=".25"/>
+    <rect x="200" y="98" width="80" height="8" rx="2" fill="#3fb8ff" transform="rotate(38 240 102)"/>
+    <path d="M190 80 Q225 78 232 95" fill="none" stroke="#3fb8ff" stroke-width="2" stroke-dasharray="4 4"/>
+    <circle cx="150" cy="190" r="14" fill="#9aa3ad"/><path d="M162 182 l10 -5 l-2 13 z" fill="#9aa3ad"/>
+    <text x="150" y="222" text-anchor="middle" fill="currentColor" opacity=".75">same distance, now in your view</text>
+  </g>
+</svg>
+</div></div>

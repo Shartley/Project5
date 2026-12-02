@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="EnemyDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "shaman_elder"
+display_name = "SHAMAN ELDER"
+health = 130.0
+damage = 20.0
+armor = 0.0
+speed = 1.5
+reach = 1.45
+windup = 1.0
+color = Color(0.2,0.35,0.9, 1)
+base_xp = 180
+boss = true

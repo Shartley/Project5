@@ -54,6 +54,9 @@ jobs:
           godot --headless --path . --xr-mode off --script tests/combat_tests.gd 2>&1 | tee "$RUNNER_TEMP/combat.log"
           if grep -E 'SCRIPT ERROR:|FAIL:' "$RUNNER_TEMP/combat.log"; then exit 1; fi
           grep -E 'COMBAT TESTS: [0-9]+ checks, 0 failures' "$RUNNER_TEMP/combat.log"
+          godot --headless --path . --xr-mode off --script tests/system_tests.gd 2>&1 | tee "$RUNNER_TEMP/system.log"
+          if grep -E 'SCRIPT ERROR:|FAIL:' "$RUNNER_TEMP/system.log"; then exit 1; fi
+          grep -E 'SYSTEM TESTS: [0-9]+ checks, 0 failures' "$RUNNER_TEMP/system.log"
 
       - name: Export the browser test build
         shell: bash

@@ -9,6 +9,12 @@ var cleared_gates: Array[String] = []
 var unlocked_types: Array[String] = ["goblin"]
 var stored_shadow_types: Array[String] = []
 var mastered_types: Array[String] = []
+## The job (set by the job change, M5 task 3); "" until then. ARISE needs a job.
+var job: String = ""
+## The title that comes with the job ("One Who Rose" for the Necromancer).
+var title: String = ""
+## The shadow army: the source kind of each extracted shadow (see ShadowArmy).
+var shadows: Array[String] = []
 var stats_service: Node
 
 func _ready() -> void:
@@ -22,6 +28,14 @@ func reset() -> void:
 	unlocked_types.assign(["goblin"])
 	stored_shadow_types.clear()
 	mastered_types.clear()
+	job = ""
+	title = ""
+	shadows.clear()
+	changed.emit()
+
+func set_job(value: String, title_value := "") -> void:
+	job = value
+	title = title_value
 	changed.emit()
 
 func start_workout() -> bool:

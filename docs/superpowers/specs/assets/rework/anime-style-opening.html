@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Anime-style opening</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,500;0,700;1,700&family=Oxanium:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root { --blue:#2fb6ff; --blue2:#7fd8ff; --ink:#03060c; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#000; color:#e9f6ff; font-family:"Exo 2", system-ui, sans-serif; overflow:hidden; }
+  .bar { position:fixed; top:0; left:0; right:0; z-index:50; display:flex; gap:8px; padding:10px 14px; background:rgba(0,0,0,.6); }
+  .bar button { font:700 12px "Oxanium", system-ui; letter-spacing:.12em; padding:8px 14px; border-radius:2px; border:1px solid #2fb6ff88; background:transparent; color:#bfe9ff; cursor:pointer; }
+  .bar button.on { background:#2fb6ff; color:#00121e; }
+  .bar .sp { flex:1; }
+  .scene { position:fixed; inset:0; display:none; }
+  .scene.on { display:block; }
+
+  /* 1. title card */
+  .title { background: radial-gradient(80% 70% at 50% 60%, #06121f 0%, #000 70%); display:none; align-items:center; justify-content:center; flex-direction:column; }
+  .title.on { display:flex; }
+  .title h1 { font:700 clamp(46px,8vw,110px)/1 "Oxanium"; letter-spacing:.22em; margin:0; color:#eaf8ff;
+              text-shadow:0 0 18px #2fb6ffcc, 0 0 60px #2fb6ff66; animation: flick 3.2s infinite; }
+  .title .sub { margin-top:18px; font:600 14px "Oxanium"; letter-spacing:.5em; color:#7fd8ff; opacity:.85; }
+  .title .press { position:absolute; bottom:12%; font:600 13px "Oxanium"; letter-spacing:.4em; color:#9fdfff; animation: blink 1.6s steps(1) infinite; }
+  .title .slash { position:absolute; left:-10%; right:-10%; top:50%; height:1px; background:linear-gradient(90deg,transparent,#2fb6ff,transparent); opacity:.6; }
+  @keyframes flick { 0%,92%,100%{opacity:1} 93%{opacity:.4} 94%{opacity:1} 96%{opacity:.6} }
+  @keyframes blink { 50% { opacity:0 } }
+
+  /* 2. double dungeon (VR): dark stone hall, ring of pillars, red-lit dais */
+  .dd { background: radial-gradient(60% 55% at 50% 62%, #2a0b0d 0%, #0b0405 45%, #000 80%); }
+  .dd .floor { position:absolute; left:0; right:0; bottom:0; height:46%; background: linear-gradient(#120808, #050202); clip-path:polygon(30% 0,70% 0,100% 100%,0 100%); }
+  .dd .pil { position:absolute; bottom:40%; width:2.6%; background:linear-gradient(90deg,#140c0b,#2b1e1b 50%,#0e0807); box-shadow:0 0 30px #000; }
+  .dd .dais { position:absolute; left:50%; bottom:38%; transform:translateX(-50%); width:22%; height:6%; background:#1d0d0d; border-top:2px solid #e5383b55; box-shadow:0 -20px 80px 10px #e5383b33; }
+  .dd .glow { position:absolute; left:50%; bottom:43%; transform:translateX(-50%); width:4%; height:26%; background:linear-gradient(#e5383b00,#e5383b88,#e5383b00); filter:blur(6px); animation: breathe 3s ease-in-out infinite; }
+  .dd .door { position:absolute; left:50%; top:10%; transform:translateX(-50%); width:9%; height:30%; border:2px solid #3a2522; border-bottom:none; background:#070303; }
+  .dd .cap { position:absolute; left:4%; bottom:5%; font:600 12px "Oxanium"; letter-spacing:.3em; color:#a77; }
+  @keyframes breathe { 50% { opacity:.4 } }
+
+  /* 3. the System panel, anime style */
+  .sys { position:absolute; left:50%; top:52%; transform:translate(-50%,-50%); width:min(560px,86vw); height:300px; }
+  .sys .frame { position:absolute; inset:0;
+     background:
+       repeating-linear-gradient(115deg, rgba(47,182,255,.035) 0 2px, transparent 2px 9px),
+       radial-gradient(120% 90% at 30% 20%, rgba(20,60,95,.55), rgba(2,6,12,.92) 60%),
+       #02060c;
+     border:1px solid rgba(190,230,255,.45); box-shadow: inset 0 0 40px rgba(47,182,255,.12); }
+  .sys .crack { position:absolute; inset:0; opacity:.35; background:
+       linear-gradient(32deg, transparent 49.6%, #7fd8ff55 50%, transparent 50.4%),
+       linear-gradient(-58deg, transparent 49.7%, #7fd8ff33 50%, transparent 50.3%); }
+  /* neon side rails with notches */
+  .sys .rail { position:absolute; top:-26px; bottom:-26px; width:10px; background:linear-gradient(#bff0ff,#2fb6ff 40%,#2fb6ff 60%,#bff0ff);
+       box-shadow:0 0 14px #2fb6ff, 0 0 40px #2fb6ffaa, 0 0 90px #2fb6ff55; border-radius:2px; }
+  .sys .rail.l { left:-30px; clip-path:polygon(0 0,100% 6%,100% 40%,55% 44%,55% 56%,100% 60%,100% 94%,0 100%); }
+  .sys .rail.r { right:-30px; clip-path:polygon(0 6%,100% 0,100% 100%,0 94%,0 60%,45% 56%,45% 44%,0 40%); }
+  .sys { height:auto !important; min-height:220px; padding:34px 34px 30px; display:flex; flex-direction:column; gap:26px; }
+  .sys .hdr, .sys .msg, .sys .btns { position:relative !important; left:auto; right:auto; top:auto !important; bottom:auto; z-index:2; }
+  .sys .msg { padding:0 10px !important; }
+  .sys .rail.l { left:-22px; } .sys .rail.r { right:-22px; }
+  .sys .hdr { position:absolute; left:34px; top:34px; display:flex; align-items:center; gap:14px; }
+  .sys .ico { width:34px; height:34px; border:1px solid #cfefff; display:grid; place-items:center; }
+  .sys .ico span { width:24px; height:24px; border:1.5px solid #e9f6ff; border-radius:50%; display:grid; place-items:center; font:700 15px "Exo 2"; }
+  .sys .lab { border:1px solid #cfefff; padding:7px 16px; font:700 18px "Oxanium"; letter-spacing:.22em; color:#e9f6ff; text-shadow:0 0 8px #7fd8ff; }
+  .sys .msg { position:absolute; left:0; right:0; top:118px; text-align:center; padding:0 40px;
+       font:italic 700 26px/1.35 "Exo 2"; color:#f4fbff; text-shadow:0 0 10px #7fd8ffaa, 0 0 2px #fff; }
+  .sys .msg small { display:block; margin-top:10px; font:italic 600 16px "Exo 2"; color:#bfe9ff; text-shadow:0 0 6px #2fb6ff88; }
+  .sys .btns { position:absolute; left:0; right:0; bottom:30px; display:flex; justify-content:center; gap:16px; }
+  .sys .btn { border:1px solid #cfefff; padding:8px 26px; font:700 14px "Oxanium"; letter-spacing:.24em; color:#e9f6ff; background:rgba(47,182,255,.10); text-shadow:0 0 8px #7fd8ff; }
+
+  /* blink in / blink out: rails snap in, panel scans open with a flicker, text types on; reverse to close */
+  .sys.in .rail { animation: railIn .32s cubic-bezier(.2,.9,.3,1) both; }
+  .sys.in .frame, .sys.in .crack { animation: scanOpen .42s .12s steps(6,end) both, flickerIn .5s .12s both; }
+  .sys.in .hdr { animation: fadeUp .25s .5s both; }
+  .sys.in .msg { animation: glitchIn .45s .62s both; }
+  .sys.in .btns { animation: fadeUp .25s .9s both; }
+  .sys.out .rail { animation: railOut .3s .18s ease-in both; }
+  .sys.out .frame, .sys.out .crack, .sys.out .hdr, .sys.out .msg, .sys.out .btns { animation: blinkOut .28s steps(4,end) both; }
+  @keyframes railIn { 0%{ transform:scaleY(0); opacity:0 } 60%{ transform:scaleY(1.08); opacity:1 } 100%{ transform:scaleY(1) } }
+  @keyframes railOut { to { transform:scaleY(0); opacity:0 } }
+  @keyframes scanOpen { 0%{ clip-path:inset(49% 0 49% 0) } 100%{ clip-path:inset(0 0 0 0) } }
+  @keyframes flickerIn { 0%{opacity:0} 20%{opacity:.9} 30%{opacity:.2} 45%{opacity:1} 55%{opacity:.5} 100%{opacity:1} }
+  @keyframes fadeUp { from{ opacity:0; transform:translateY(6px) } to{ opacity:1; transform:none } }
+  @keyframes glitchIn { 0%{ opacity:0; transform:translateX(-14px) skewX(-12deg); filter:blur(2px) } 40%{ opacity:1; transform:translateX(6px) skewX(4deg) } 70%{ transform:translateX(-2px) } 100%{ transform:none; filter:none } }
+  @keyframes blinkOut { 0%{opacity:1} 30%{opacity:.2} 45%{opacity:.9} 100%{opacity:0; clip-path:inset(49% 0 49% 0)} }
+
+  .story { position:absolute; left:50%; bottom:6%; transform:translateX(-50%); font:italic 600 15px "Exo 2"; color:#cfe9ff; letter-spacing:.04em; opacity:.85; text-align:center; width:80%; }
+  .ctrl { position:absolute; right:16px; bottom:16px; display:flex; gap:8px; z-index:20; }
+  .ctrl button { font:700 11px "Oxanium"; letter-spacing:.16em; padding:7px 12px; background:transparent; border:1px solid #2fb6ff88; color:#bfe9ff; cursor:pointer; }
+</style></head>
+<body>
+<div class="bar">
+  <button class="on" data-i="0">1 · TITLE CARD</button>
+  <button data-i="1">2 · THE DOUBLE DUNGEON</button>
+  <button data-i="2">3 · THE SYSTEM APPEARS</button>
+  <button data-i="3">4 · LEVELED UP</button>
+  <span class="sp"></span>
+</div>
+
+<section class="scene title on">
+  <div class="slash"></div>
+  <h1>AWAKENING</h1>
+  <div class="sub">PROJECT 5</div>
+  <div class="press">PRESS ANY BUTTON</div>
+</section>
+
+<section class="scene dd">
+  <div class="door"></div>
+  <div class="floor"></div>
+  <div class="pil" style="left:22%;height:44%"></div><div class="pil" style="left:31%;height:40%"></div><div class="pil" style="left:39%;height:37%"></div>
+  <div class="pil" style="left:58.4%;height:37%"></div><div class="pil" style="left:66.4%;height:40%"></div><div class="pil" style="left:75.4%;height:44%"></div>
+  <div class="dais"></div><div class="glow"></div>
+  <div class="cap">E-RANK GATE · HIDDEN CHAMBER · FULL VR</div>
+  <div class="story">The door behind you seals. Something on the dais is watching.</div>
+</section>
+
+<section class="scene dd" id="s3">
+  <div class="door"></div><div class="floor"></div>
+  <div class="dais"></div><div class="glow"></div>
+  <div class="sys" id="p3">
+    <div class="rail l"></div><div class="rail r"></div>
+    <div class="frame"></div><div class="crack"></div>
+    <div class="hdr"><div class="ico"><span>!</span></div><div class="lab">NOTIFICATION</div></div>
+    <div class="msg">You have met the conditions to become a Player.<small>Accept?</small></div>
+    <div class="btns"><div class="btn">ACCEPT</div><div class="btn">DECLINE</div></div>
+  </div>
+  <div class="story">Wording is ours (same beat as the show, not its script).</div>
+</section>
+
+<section class="scene dd" id="s4" style="background:#000">
+  <div class="sys" id="p4" style="height:240px">
+    <div class="rail l"></div><div class="rail r"></div>
+    <div class="frame"></div><div class="crack"></div>
+    <div class="hdr"><div class="ico"><span>!</span></div><div class="lab">NOTIFICATION</div></div>
+    <div class="msg" style="top:112px">Leveled up!</div>
+  </div>
+</section>
+
+<div class="ctrl"><button id="replay">REPLAY BLINK-IN</button><button id="close">BLINK-OUT</button></div>
+
+<script>
+  const btns=[...document.querySelectorAll('.bar button[data-i]')], scenes=[...document.querySelectorAll('.scene')];
+  let cur=0;
+  function panel(){ return scenes[cur].querySelector('.sys'); }
+  function blinkIn(){ const p=panel(); if(!p) return; p.classList.remove('in','out'); void p.offsetWidth; p.classList.add('in'); }
+  function blinkOut(){ const p=panel(); if(!p) return; p.classList.remove('in'); void p.offsetWidth; p.classList.add('out'); }
+  function show(n){ cur=(n+scenes.length)%scenes.length; scenes.forEach((s,k)=>s.classList.toggle('on',k===cur)); btns.forEach((b,k)=>b.classList.toggle('on',k===cur)); blinkIn(); }
+  btns.forEach(b=>b.onclick=()=>show(+b.dataset.i));
+  document.getElementById('replay').onclick=blinkIn; document.getElementById('close').onclick=blinkOut;
+  document.addEventListener('keydown',e=>{ if(e.key==='ArrowRight') show(cur+1); if(e.key==='ArrowLeft') show(cur-1); if(e.key===' ') blinkIn(); });
+</script>
+</body></html>

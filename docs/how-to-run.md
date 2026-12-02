@@ -8,7 +8,13 @@ The [README](../README.md) is the full guide: browser build, controls, test walk
 2. Get the repo: `git clone https://github.com/Shartley/Project5.git` (or `git pull`).
 3. Open Godot, click **Import**, choose `project.godot`, then **Import & Edit**. The first import takes a minute or two.
 4. Press **Run Project** (▶ at the top right), or **Cmd+B** on a Mac (**F5** on Windows).
-5. Pick **Enter chamber**, **Begin daily workout** or **Training** in the welcome window. Controls are in the README; **F1** opens the test panel.
+5. The game opens on the AWAKENING title card: press any button to enter the training hall (six lessons) and the practice dungeon, which fade to white and wake you in the room (Status first, then the Daily Quest); **SKIP OPENING** on the card goes straight to the wake. Progress saves on its own; after the first run the card shows **CONTINUE** and **NEW GAME**. Controls are in the README; **F1** opens the test panel. **Tab** (**B** in VR; hold B to pause) opens the floating Status window.
+6. After the Status window closes, the **Daily Quest** System window opens ahead of you; **Accept** starts the workout. The pause menu's **Daily Quest** button reopens it.
+7. When the portals open after the workout, the **Gate alert** System window announces the gate; **OK** (or E, Enter, Esc) dismisses it.
+8. When the Daily Quest is done a **gate** opens in the room: walk in, or press A near it. Clear Room 1 and Room 2, then fight the **GOBLIN CHIEF**: a big goblin with a long HP bar. Its heavy attack shows a red ring on the floor and takes 0.9 s; parry it (dagger up near your head, grip held) or lean, duck or teleport out of the ring. The first time, time slows to show you. Its death shows **GATE CLEARED** and opens an exit portal back to your room.
+9. Level up or clear the Goblin Warren and a small **LEVEL UP** or **GATE CLEARED** System notice floats off to the side for a few seconds; it needs no input.
+
+**Controls in the headset:** with only your right controller, the stick walks up and down and a sideways flick turns; hold the grip and push forward to teleport; grip picks up and blocks; A interacts and enters the gate. With hands and no controllers, pinch to select and pick up, close your hand to block, and palm up and pinch for the pause menu.
 
 ## The art walkthrough
 
@@ -60,6 +66,10 @@ Quest Link does not exist on a Mac, so the game is installed onto the headset as
 8. Click **Remote Deploy** at the top right (the Android icon) and choose the Quest. Godot builds the app, installs it and starts it. Quest controls are in the README.
 
 Later, open it from the headset with **Library → Unknown Sources → Project5**.
+
+## AR on the Quest
+
+On the Quest the hub is passthrough: you see your own room, with the System windows, punch pads and gate portal floating in it. Dungeons and the other rooms are fully VR. In the hub you move only by walking around your room (the stick does not walk you, though it still turns you); in dungeons the stick moves you as before. The opening wakes you into your room at full brightness. Desktop and the browser are unchanged. The Quest build is a Gradle build, so it needs the Android SDK and JDK 17 from the setup above.
 
 ## If something goes wrong
 

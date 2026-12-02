@@ -1,0 +1,37 @@
+<h2>Milestone 5 · Getting stronger</h2>
+<p class="subtitle">Mock screens for ranks, red gates, ARISE, the job change and saving.</p>
+<style>
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+  .card{border:1px solid #2fb6ff55;border-radius:8px;overflow:hidden;background:#05080c}
+  .scr{position:relative;aspect-ratio:16/9;background:radial-gradient(80% 70% at 50% 45%,#1b2430,#020305 80%)}
+  .c{padding:9px 11px;font-size:13px;line-height:1.45;color:#cfe3f2}.c b{color:#7fd8ff}
+  .pnl{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:70%;background:rgba(2,6,12,.94);border:1px solid #d2f0ff99;color:#eaf8ff;font:600 12px system-ui;padding:10px 12px;box-shadow:0 0 0 1px #2fb6ff,0 0 16px #2fb6ff88;border-left:4px solid #2fb6ff;border-right:4px solid #2fb6ff}
+  .pnl.red{box-shadow:0 0 0 1px #ff3a30,0 0 16px #ff3a3088;border-left-color:#ff3a30;border-right-color:#ff3a30}
+  .pnl.vio{box-shadow:0 0 0 1px #7f5bff,0 0 20px #7f5bffaa;border-left-color:#7f5bff;border-right-color:#7f5bff}
+  .pnl b{display:block;font:700 10px system-ui;letter-spacing:.2em;color:#7fd8ff;margin-bottom:4px}
+  .pnl i{display:block;font-style:italic;font-weight:700;font-size:15px}
+  .btns{display:flex;gap:8px;margin-top:8px}.btns span{flex:1;text-align:center;border:1px solid #d2f0ff88;padding:5px 0;font-weight:700;letter-spacing:.14em}
+  table{width:100%;border-collapse:collapse;font-size:12px}td{padding:3px 6px;border-bottom:1px solid #2fb6ff22}
+  .sh{position:absolute;bottom:14%;width:9%;height:34%;background:#1a0f2e;border-radius:40% 40% 6px 6px;box-shadow:0 0 14px #7f5bff}
+  .sh::after{content:"";position:absolute;left:30%;top:14%;width:40%;height:5%;background:#7f5bff;box-shadow:0 0 8px #7f5bff}
+</style>
+<div class="grid">
+  <div class="card"><div class="scr" style="padding:12px"><table>
+    <tr><td><b>E</b> Lv 1–4</td><td>Goblins</td><td>Goblin Chief</td></tr>
+    <tr><td><b>D</b> Lv 5–9</td><td>+ Kobolds</td><td>Kobold Warlord</td></tr>
+    <tr><td><b>C</b> Lv 10–14</td><td>Hobgoblins</td><td>Hobgoblin Captain</td></tr>
+    <tr><td><b>B</b> Lv 15–19</td><td>+ Shamans</td><td>Shaman Elder</td></tr>
+    <tr><td><b>A</b> Lv 20–29</td><td>All</td><td>Iron Warden</td></tr>
+    <tr><td><b>S</b> Lv 30+</td><td>All</td><td>Gate Sovereign</td></tr></table></div>
+    <div class="c"><b>Gate ranks</b> · rank follows your level; bigger gates, tougher rosters, a new boss each rank.</div></div>
+  <div class="card"><div class="scr"><div class="pnl red"><b>! ALERT · RED GATE</b><i>No exit until the gate is cleared.</i></div></div>
+    <div class="c"><b>Red gates</b> · from rank C, 1 in 5 gates. Red rim, tougher roster, no way out until the boss falls.</div></div>
+  <div class="card"><div class="scr"><div class="pnl vio"><b>! NOTIFICATION</b><i>Extract a shadow?</i><div class="btns"><span>ARISE</span><span>LEAVE</span></div></div></div>
+    <div class="c"><b>ARISE</b> · after a boss dies (once you have a job). Shadow capacity 1 + INT÷10.</div></div>
+  <div class="card"><div class="scr"><div class="sh" style="left:22%"></div><div class="sh" style="left:34%;height:30%"></div><div style="position:absolute;right:20%;bottom:14%;width:9%;height:32%;background:#3a5a2a;border-radius:40% 40% 6px 6px"></div></div>
+    <div class="c"><b>Shadow army</b> · black-violet soldiers with glowing eyes follow you in gates and fight.</div></div>
+  <div class="card"><div class="scr"><div class="pnl" style="border-left-color:#ffc94a;border-right-color:#ffc94a"><b>! QUEST · JOB CHANGE</b><i>A trial awaits. Survive.</i><div style="margin-top:6px">3 waves · 90 seconds</div></div></div>
+    <div class="c"><b>Job change</b> · at level 10. Survive the trial → <b>Job: Necromancer · Title: One Who Rose</b>.</div></div>
+  <div class="card"><div class="scr"><div class="pnl"><b>AWAKENING</b><div class="btns" style="flex-direction:column"><span>CONTINUE</span><span>NEW GAME</span><span>SKIP OPENING</span></div></div></div>
+    <div class="c"><b>Saving</b> · progress saves automatically; CONTINUE puts you back in your room.</div></div>
+</div>

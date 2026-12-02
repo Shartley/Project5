@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="EnemyDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "kobold_shaman"
+display_name = "Kobold Shaman"
+health = 25.0
+damage = 8.0
+armor = 0.0
+speed = 1.8
+reach = 3.5
+windup = 1.1
+color = Color(0.25,0.35,0.85, 1)
+base_xp = 20
+boss = false

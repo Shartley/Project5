@@ -15,6 +15,8 @@ var rank: String = "E"
 var points: int = 0
 var stats: Dictionary = {}
 var hp: float = 100.0
+## Damage can never take HP below this. 1.0 during the temple finale (a choreographed fight), 0.0 otherwise.
+var hp_floor: float = 0.0
 var mp: float = 20.0
 var fatigue: float = 0.0
 var potions: Dictionary = {}
@@ -38,6 +40,7 @@ func reset() -> void:
 	points = 0
 	stats = {"Strength": 10, "Vitality": 10, "Agility": 10, "Perception": 10, "Intelligence": 10}
 	hp = 100.0
+	hp_floor = 0.0
 	mp = 20.0
 	fatigue = 0.0
 	potions = {"health": 3, "mana": 1, "tonic": 1}
@@ -116,7 +119,7 @@ func spend_point(stat: String) -> bool:
 	return true
 
 func set_rank(value: String) -> void:
-	if value in ["E", "D", "C"]:
+	if value in ["E", "D", "C", "B", "A", "S"]:
 		rank = value
 		changed.emit()
 
@@ -131,7 +134,7 @@ func apply_incoming_damage(amount: float) -> int:
 	if level >= 5 and hp < max_hp() * 0.3:
 		multiplier *= 0.5
 	var damage := maxi(0, roundi(amount * multiplier))
-	hp = maxf(0.0, hp - damage)
+	hp = maxf(hp_floor, hp - damage)
 	if hp <= 0.0:
 		dead = true
 		healing_left = 0.0

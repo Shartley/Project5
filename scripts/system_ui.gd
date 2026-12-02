@@ -24,11 +24,15 @@ var stat_buttons: Dictionary = {}
 var armory_buttons: Dictionary = {}
 var points_label: Label
 var low_hp: Panel
+## The desktop HUD box (top left): outlined System glass around the title and bars.
+var hud_panel: PanelContainer
 var toast_left: float = 0.0
 var enemy_one: OptionButton
 var enemy_two: OptionButton
 var speed_choice: OptionButton
 var debug_indicator: Label
+## XR only: frames per second on the pause page, for the headset check.
+var fps_label: Label
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -42,32 +46,48 @@ func _ready() -> void:
 	top.add_theme_constant_override("margin_right", 28)
 	var header := HBoxContainer.new()
 	top.add_child(header)
+	# The desktop HUD in the System style: an outlined glass box, Oxanium text, red/blue/gold bars.
+	hud_panel = PanelContainer.new()
+	hud_panel.name = "HudPanel"
+	hud_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var hud_style := SystemStyle.box_style(0.55, Color(0.01, 0.03, 0.06, 0.55))
+	hud_style.set_content_margin_all(14)
+	hud_panel.add_theme_stylebox_override("panel", hud_style)
+	header.add_child(hud_panel)
 	var left := VBoxContainer.new()
 	left.custom_minimum_size.x = 300
-	header.add_child(left)
-	status = text(left, "THE SYSTEM", 24, BLUE)
+	hud_panel.add_child(left)
+	status = text(left, "THE SYSTEM", 20, SystemStyle.TEXT)
+	status.add_theme_font_override("font", SystemStyle.font(SystemStyle.OXANIUM, 700, 2))
 	for kind in ["HP", "MP", "FATIGUE"]:
 		var row := HBoxContainer.new()
 		left.add_child(row)
-		var title := text(row, kind, 14)
+		var title := text(row, kind, 14, SystemStyle.SUB)
+		title.add_theme_font_override("font", SystemStyle.font(SystemStyle.OXANIUM, 700, 2))
 		title.custom_minimum_size.x = 76
 		var bar := ProgressBar.new()
 		bar.custom_minimum_size = Vector2(145, 14)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		bar.show_percentage = false
-		bar.add_theme_stylebox_override("background", style(Color("142436"), 2))
-		bar.add_theme_stylebox_override("fill", style(Color("dd6062") if kind == "HP" else (BLUE if kind == "MP" else GOLD), 2))
+		var back := SystemStyle.box_style(0.85, Color(0, 0, 0, 0.5))
+		back.set_corner_radius_all(7)
+		var fill := style(SystemStyle.RED if kind == "HP" else (SystemStyle.BLUE if kind == "MP" else SystemStyle.GOLD), 7)
+		bar.add_theme_stylebox_override("background", back)
+		bar.add_theme_stylebox_override("fill", fill)
 		row.add_child(bar)
 		resources[kind] = bar
-		bar_labels[kind] = text(row, "100/100", 14)
+		bar_labels[kind] = text(row, "100/100", 14, SystemStyle.TEXT)
+		bar_labels[kind].add_theme_font_override("font", SystemStyle.font(SystemStyle.OXANIUM, 600))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
 	var right := VBoxContainer.new()
 	header.add_child(right)
-	context = text(right, "PERSONAL CHAMBER", 22)
+	context = text(right, "PERSONAL CHAMBER", 22, SystemStyle.TEXT)
+	context.add_theme_font_override("font", SystemStyle.font(SystemStyle.OXANIUM, 700, 3))
 	context.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	objective = text(right, "Complete your daily workout", 16, BLUE)
+	objective = text(right, "Complete your daily workout", 16, SystemStyle.GLOW)
+	objective.add_theme_font_override("font", SystemStyle.font(SystemStyle.OXANIUM, 600, 1))
 	objective.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	debug_indicator = text(right, "", 13, GOLD)
 	debug_indicator.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -79,8 +99,9 @@ func _ready() -> void:
 	prompt = Label.new()
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt.add_theme_font_size_override("font_size", 28)
-	prompt.add_theme_color_override("font_color", BLUE)
-	prompt.add_theme_color_override("font_outline_color", NAVY)
+	prompt.add_theme_color_override("font_color", SystemStyle.TEXT)
+	prompt.add_theme_font_override("font", SystemStyle.font(SystemStyle.EXO2_ITALIC, 700))
+	prompt.add_theme_color_override("font_outline_color", Color(SystemStyle.GLOW, 0.55))
 	prompt.add_theme_constant_override("outline_size", 6)
 	add_child(prompt)
 	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -92,7 +113,8 @@ func _ready() -> void:
 	toast_label = Label.new()
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.add_theme_font_size_override("font_size", 20)
-	toast_label.add_theme_color_override("font_color", GOLD)
+	toast_label.add_theme_color_override("font_color", SystemStyle.GOLD)
+	toast_label.add_theme_font_override("font", SystemStyle.font(SystemStyle.OXANIUM, 700, 1))
 	add_child(toast_label)
 	toast_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	toast_label.offset_left = -500
@@ -103,6 +125,10 @@ func _ready() -> void:
 	controls = Label.new()
 	controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	controls.add_theme_font_size_override("font_size", 15)
+	controls.add_theme_color_override("font_color", SystemStyle.SUB)
+	controls.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	controls.add_theme_constant_override("outline_size", 5)
+	controls.add_theme_font_override("font", SystemStyle.font(SystemStyle.OXANIUM, 600, 1))
 	add_child(controls)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	controls.offset_top = -65
@@ -150,7 +176,7 @@ func _ready() -> void:
 	overlay.hide()
 	PlayerStats.changed.connect(refresh_stats)
 	# Rebuild the Armory after the press that changed the weapon has finished.
-	PlayerStats.weapon_changed.connect(func(_id: String): if page == "armory": call_deferred("show_page", "armory"))
+	PlayerStats.weapon_changed.connect(func(_id: String): _refresh_armory.call_deferred())
 	refresh_stats()
 
 static func style(color: Color, radius: int = 6) -> StyleBoxFlat:
@@ -201,6 +227,14 @@ func button(parent: Node, title: String, callback: Callable) -> Button:
 	parent.add_child(result)
 	return result
 
+func xr_help() -> String:
+	if game.player != null and game.player.one_controller():
+		return "One controller: stick up and down walks / flick the stick sideways to snap turn / hold grip and push forward to teleport, release to go"
+	var move: String = game.settings.move_stick
+	var other: String = game.settings.other_stick()
+	return "%s stick move (pull back to walk backwards) / %s stick snap turn, push forward to teleport / click sprint" % [move.capitalize(), other.capitalize()]
+
+
 func show_page(id: String) -> void:
 	page = id
 	overlay.visible = not id.is_empty()
@@ -211,6 +245,7 @@ func show_page(id: String) -> void:
 	stat_buttons.clear()
 	armory_buttons.clear()
 	points_label = null
+	fps_label = null
 	match id:
 		"welcome", "pause":
 			page_title.text = "AWAKENING" if id == "welcome" else "SYSTEM / PAUSED"
@@ -219,6 +254,8 @@ func show_page(id: String) -> void:
 			if game.room == "hub":
 				if Progress.portals_open:
 					button(body, "Enter the Goblin Warren", func(): action.emit("warren", null))
+				if id == "pause" and Progress.workout_state == "available":
+					button(body, "Daily Quest", func(): action.emit("daily_quest", null))
 				if Progress.workout_state == "available":
 					button(body, "Begin daily workout", func(): action.emit("workout", null))
 				if Progress.workout_state != "active":
@@ -229,12 +266,23 @@ func show_page(id: String) -> void:
 				button(body, "Configure training", func(): action.emit("configure", null))
 				button(body, "Leave training", func(): action.emit("hub", null))
 			elif game.room == "warren":
-				button(body, "Leave the Goblin Warren", func(): action.emit("hub", null))
-			button(body, "Status & potions", func(): action.emit("stats", null))
-			button(body, "Armory / choose a weapon", func(): action.emit("armory", null))
+				var leave := button(body, "Leave gate (sealed)" if game.sealed_gate() else "Leave gate", func(): action.emit("hub", null))
+				leave.disabled = game.sealed_gate()
+			button(body, "Status", func(): action.emit("stats", null))
+			if game.room == "hub": button(body, "Armory / choose a weapon", func(): action.emit("armory", null))
+			if id == "pause":
+				button(body, "Tips", func(): action.emit("tips", null))
+				button(body, "Body moves: " + ("Buttons" if game.settings.body_moves == "buttons" else "Full body"), func(): action.emit("setting", "body_moves"))
+				button(body, "Controllers: " + ("One" if game.settings.controllers == "one" else "Both"), func(): action.emit("setting", "controllers"))
+				button(body, "Move stick: " + game.settings.move_stick.capitalize(), func(): action.emit("setting", "move_stick"))
+				button(body, "Hands: " + ("Off" if game.settings.hands == "off" else "On"), func(): action.emit("setting", "hands"))
+				if game.room == "temple":
+					button(body, "Leave the temple", func(): action.emit("leave_temple", null))
+				if game.xr_enabled:
+					fps_label = text(body, "", 14, Color("8fa9bd"))
 			if OS.is_debug_build():
 				button(body, "Test controls / F1", func(): action.emit("debug_page", null))
-			paragraph("Left stick move / click sprint / right stick snap turn\nX status / Menu pause / A start workout\nHold right grip and swing to attack / hold the blade in the attack's path to block\nMana Bow: right trigger on the string, pull back, let go\nLeft grip + lunge to dash / Menus: right ray + trigger, or poke" if game.xr_enabled else "WASD move  /  mouse look  /  Shift sprint\nE interact  /  Tab status  /  Esc pause\nLeft click attack (hold to draw a bow)  /  Right click block & parry  /  Space dash", Color("8fa9bd"))
+			paragraph(xr_help() + "\nB status (hold B: pause) / Left menu button pause / A start workout\nGrip dagger to block or parry / left grip + lunge to dash\nMenus: right ray + trigger (left if only it works), or poke / %s stick scroll" % ("the same" if game.player.one_controller() else game.settings.other_stick()) if game.xr_enabled else "WASD move  /  mouse look  /  Shift sprint\nE interact  /  Tab status  /  Esc pause\nLeft click attack  /  Right click block & parry  /  Space dash", Color("8fa9bd"))
 		"stats":
 			page_title.text = "SYSTEM / STATUS"
 			points_label = text(body, "", 20, GOLD)
@@ -253,6 +301,7 @@ func show_page(id: String) -> void:
 			paragraph("Points are permanent for this session. Bonuses start above 10.", Color("8fa9bd"))
 			var potion_row := HBoxContainer.new()
 			body.add_child(potion_row)
+			potion_row.visible = false  # potions are gone
 			for kind in ["health", "mana", "tonic"]:
 				var potion_button := button(potion_row, ("Hold " if game.xr_enabled else "Use ") + kind.capitalize(), func(): action.emit("potion", kind))
 				potion_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -334,7 +383,7 @@ func refresh_stats() -> void:
 		resources[kind].value = values[kind][0]
 		bar_labels[kind].text = "%d/%d" % [ceili(values[kind][0]), int(values[kind][1])]
 	if is_instance_valid(points_label):
-		points_label.text = "%d AVAILABLE POINTS  /  potions: %d HP, %d MP, %d tonic" % [PlayerStats.points, PlayerStats.potions.health, PlayerStats.potions.mana, PlayerStats.potions.tonic]
+		points_label.text = "%d AVAILABLE POINTS" % PlayerStats.points
 	for stat: String in stat_labels:
 		stat_labels[stat].text = "%s   %d" % [stat, PlayerStats.stats[stat]]
 		stat_buttons[stat].disabled = PlayerStats.points <= 0
@@ -345,19 +394,25 @@ func notify(message: String) -> void:
 	toast_left = 5.0
 
 func update_view(delta: float) -> void:
+	if is_instance_valid(fps_label):
+		fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 	toast_left = maxf(0.0, toast_left - delta)
-	toast_label.visible = toast_left > 0.0
+	toast_label.visible = toast_left > 0.0 and not game.boss_tag_showing()  # the boss tag takes the top of the view
 	debug_indicator.text = ("TEST STATE MODIFIED  /  " if game.test_modified else "") + ("SIMULATED XR" if game.simulated_xr else ("OPENXR" if game.xr_enabled else "KEYBOARD + MOUSE"))
-	context.text = {"hub": "PERSONAL CHAMBER", "training": "PRACTICE CHAMBER", "penalty": "PENALTY ZONE", "warren": "GOBLIN WARREN  /  RANK E"}.get(game.room, "SYSTEM")
+	context.text = {"hub": "PERSONAL CHAMBER", "training": "PRACTICE CHAMBER", "penalty": "PENALTY ZONE", "warren": GateRanks.room_title(game.gate_rank, game.gate_red), "trial": "JOB CHANGE TRIAL", "temple": "THE DOUBLE DUNGEON", "tutorial": "TRAINING HALL", "practice": "PRACTICE DUNGEON"}.get(game.room, "SYSTEM")
 	objective.text = "LOW HP!  /  " if low_hp.visible else ""
 	objective.text += "SPRINT / DASH LOCKED" if PlayerStats.exhausted else "%d STAT POINTS AVAILABLE" % PlayerStats.points
-	controls.text = "WASD Move   Shift Sprint   LMB Attack (hold: draw bow)   RMB Parry/Block   Space Dash\nTab Status   1/2/3 Potions   Esc Pause   F1 Test Controls"
+	controls.visible = game.room != "tutorial" and game.room != "practice"
+	controls.text = "WASD Move   Mouse/Arrows Look   Shift Sprint   LMB Attack (hold: draw bow)   RMB/F Parry/Block   Space Dash\nTab Status   Esc Pause   F1 Test Controls"
 	if game.workout.active:
 		var key: String = "SPACE / SQUAT" if game.workout.action() == "squat" else "J or K / PUNCH"
 		var until: float = maxf(0.0, game.workout.next_beat - game.workout.elapsed)
 		prompt.text = "%s   %d / 30\n%s" % [key, game.workout.reps, "NOW" if until <= 0.15 else "Beat in %.1f" % until]
 		if game.xr_enabled:
-			prompt.text = "%s  %d / 30\n%s" % [game.workout.action().to_upper(), game.workout.reps, "Lower then stand fully" if game.workout.action() == "squat" else "Strike the glowing pads"]
+			var how: String = "Lower then stand fully" if game.workout.action() == "squat" else "Strike the glowing pads"
+			if game.settings.body_moves == "buttons":
+				how = "Press A on the beat"
+			prompt.text = "%s  %d / 30\n%s" % [game.workout.action().to_upper(), game.workout.reps, how]
 	elif game.room == "training":
 		prompt.text = "[%s]\n%d / 10  /  %s" % [game.last_grade, game.practice.grades.size(), game.practice.last_report]
 	elif game.room == "penalty":
@@ -365,5 +420,26 @@ func update_view(delta: float) -> void:
 	elif game.room == "warren":
 		var left: int = game.encounter.queue.size() + game.encounter.active
 		prompt.text = ("%s\n%d ENEMIES LEFT" % [game.encounter.title(), left]) if game.encounter.running else "GATE CLEARED\nWALK INTO THE EXIT PORTAL"
+	elif game.room == "trial":
+		prompt.text = ("%s / %d\n%d SECONDS LEFT" % [game.job_trial.wave_title(), JobTrial.WAVES, ceili(game.job_trial.time_left())]) if game.job_trial.running else "JOB ACQUIRED\nWALK INTO THE EXIT PORTAL"
+	elif game.room == "temple":
+		prompt.text = game.temple.hint()
+	elif game.room == "tutorial" or game.room == "practice":
+		prompt.text = game.tutorial.hint()
 	else:
-		prompt.text = "E / BEGIN WORKOUT" if Progress.workout_state == "available" else "PORTALS OPEN  /  WALK INTO THE PORTAL"
+		if Progress.workout_state == "available" and game.daily_quest.auto_offer:
+			prompt.text = ("A / BEGIN WORKOUT" if game.xr_enabled else "E / BEGIN WORKOUT")
+		elif Progress.portals_open:
+			prompt.text = "A GATE IS OPEN\n" + ("Walk in, or press A near it" if game.xr_enabled else "Walk in, or press E near it")
+		elif Progress.workout_state == "available":
+			# The Daily Quest window carries the goals; the line only says where the fights are.
+			prompt.text = "FIND A GATE\n" + ("Hold B  ›  OPEN A GATE" if game.xr_enabled else "Esc  ›  OPEN A GATE")
+		else:
+			prompt.text = "DAILY QUEST COMPLETE\n" + ("Hold B for the menu" if game.xr_enabled else "Esc for the menu")
+	# The lesson panel already says it: the flat line would repeat it at the bottom of the screen.
+	prompt.visible = not (game.tutorial != null and game.tutorial.panel_showing())
+
+## Deferred, so it looks again: taking a weapon off the VR shelf closes the menu in the same frame.
+func _refresh_armory() -> void:
+	if page == "armory" and game.menu_open:
+		show_page("armory")

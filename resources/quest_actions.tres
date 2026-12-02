@@ -1,4 +1,4 @@
-[gd_resource type="OpenXRActionMap" load_steps=30 format=3]
+[gd_resource type="OpenXRActionMap" load_steps=31 format=3]
 
 [sub_resource type="OpenXRAction" id="grip"]
 resource_name = "grip"
@@ -60,20 +60,21 @@ binding_path = "/user/hand/right/input/trigger/value"
 resource_name = "move"
 localized_name = "move"
 action_type = 2
-toplevel_paths = PackedStringArray("/user/hand/left")
+toplevel_paths = PackedStringArray("/user/hand/left", "/user/hand/right")
 
 [sub_resource type="OpenXRIPBinding" id="binding_move_left"]
 action = SubResource("move")
 binding_path = "/user/hand/left/input/thumbstick"
 
+; "turn" is kept for old action maps; both sticks are bound to "move" (the setting picks the job).
 [sub_resource type="OpenXRAction" id="turn"]
 resource_name = "turn"
 localized_name = "turn"
 action_type = 2
-toplevel_paths = PackedStringArray("/user/hand/right")
+toplevel_paths = PackedStringArray("/user/hand/left", "/user/hand/right")
 
-[sub_resource type="OpenXRIPBinding" id="binding_turn_right"]
-action = SubResource("turn")
+[sub_resource type="OpenXRIPBinding" id="binding_move_right"]
+action = SubResource("move")
 binding_path = "/user/hand/right/input/thumbstick"
 
 [sub_resource type="OpenXRAction" id="sprint"]
@@ -100,11 +101,15 @@ binding_path = "/user/hand/left/input/menu/click"
 resource_name = "stats"
 localized_name = "stats"
 action_type = 0
-toplevel_paths = PackedStringArray("/user/hand/left")
+toplevel_paths = PackedStringArray("/user/hand/left", "/user/hand/right")
 
 [sub_resource type="OpenXRIPBinding" id="binding_stats_left"]
 action = SubResource("stats")
-binding_path = "/user/hand/left/input/x/click"
+binding_path = "/user/hand/left/input/y/click"
+
+[sub_resource type="OpenXRIPBinding" id="binding_stats_right"]
+action = SubResource("stats")
+binding_path = "/user/hand/right/input/b/click"
 
 [sub_resource type="OpenXRAction" id="interact"]
 resource_name = "interact"
@@ -137,7 +142,7 @@ actions = [SubResource("grip"), SubResource("aim"), SubResource("grip_value"), S
 
 [sub_resource type="OpenXRInteractionProfile" id="touch"]
 interaction_profile_path = "/interaction_profiles/oculus/touch_controller"
-bindings = [SubResource("binding_grip_left"), SubResource("binding_grip_right"), SubResource("binding_aim_left"), SubResource("binding_aim_right"), SubResource("binding_grip_value_left"), SubResource("binding_grip_value_right"), SubResource("binding_trigger_value_left"), SubResource("binding_trigger_value_right"), SubResource("binding_move_left"), SubResource("binding_turn_right"), SubResource("binding_sprint_left"), SubResource("binding_menu_left"), SubResource("binding_stats_left"), SubResource("binding_interact_right"), SubResource("binding_haptic_left"), SubResource("binding_haptic_right")]
+bindings = [SubResource("binding_grip_left"), SubResource("binding_grip_right"), SubResource("binding_aim_left"), SubResource("binding_aim_right"), SubResource("binding_grip_value_left"), SubResource("binding_grip_value_right"), SubResource("binding_trigger_value_left"), SubResource("binding_trigger_value_right"), SubResource("binding_move_left"), SubResource("binding_move_right"), SubResource("binding_sprint_left"), SubResource("binding_menu_left"), SubResource("binding_stats_left"), SubResource("binding_stats_right"), SubResource("binding_interact_right"), SubResource("binding_haptic_right")]
 
 [resource]
 action_sets = [SubResource("gameplay")]

@@ -17,10 +17,9 @@ const RECOVER_TIME := 1.0
 const TOKEN_RETRY := 2.0
 const CIRCLE_DISTANCE := 3.0
 const ATTACK_TOKENS := 2
-const MAX_ACTIVE := 6
 const BODY_STAYS := 6.0
 const BOSS_ENRAGED_WINDUP := 0.7
-const GATE_RANK_XP := {"E": 1, "D": 3}
+const GATE_RANK_XP := {"E": 1, "D": 3, "C": 6, "B": 10, "A": 16, "S": 25}
 
 
 ## Damage = base x swing x strength x zone x crit - armor, rounded, never below 0.
@@ -40,8 +39,14 @@ static func zone_for_height(hit_height: float, body_height: float) -> String:
 
 
 ## VR swing strength from blade speed in m/s: (speed - 1.5) / 3.5, from 0 to 1.2.
+## A real VR swing (over 1.5 m/s) always does at least 0.6 of a full swing, so seated and one-handed
+## swings are not punished; 5 m/s is a full swing and it caps at 1.2.
 static func vr_swing(blade_speed: float) -> float:
-	return clampf((blade_speed - 1.5) / 3.5, 0.0, 1.2)
+	if blade_speed <= 1.5:
+		return 0.0
+	var x := (blade_speed - 1.5) / 3.5
+	# Short seated swings start at 0.6; above 5 m/s the GDD curve is the stronger one.
+	return clampf(maxf(0.6 + 0.4 * x, x), 0.0, 1.2)
 
 
 ## Mana Bow (an addition to the GDD). A draw is a fraction from 0 (string at rest) to 1 (full).

@@ -9,3 +9,9 @@ export_credentials.cfg
 .idea/
 .DS_Store
 Thumbs.db
+
+# Android Gradle build outputs
+android/build/build/
+android/build/.gradle/
+android/build/.cxx/
+android/build/src/main/assets/

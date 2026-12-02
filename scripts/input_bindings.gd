@@ -14,3 +14,8 @@ static func install() -> void:
 			var event := InputEventMouseButton.new()
 			event.button_index = MOUSE_BUTTON_LEFT if action == "attack" else MOUSE_BUTTON_RIGHT
 			InputMap.action_add_event(action, event)
+	# Trackpads can't hold a right click while moving: F blocks too.
+	var block_key := InputEventKey.new()
+	block_key.physical_keycode = KEY_F
+	if not InputMap.action_has_event("block", block_key):
+		InputMap.action_add_event("block", block_key)

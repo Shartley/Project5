@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="EnemyDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "goblin_chief"
+display_name = "GOBLIN CHIEF"
+health = 240.0
+damage = 20.0
+armor = 0.0
+speed = 1.6
+reach = 1.45
+windup = 0.9
+color = Color(0.5, 0.65, 0.4, 1)
+base_xp = 150
+boss = true

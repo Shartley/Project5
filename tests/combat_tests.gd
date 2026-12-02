@@ -24,6 +24,10 @@ func _initialize() -> void:
 	test_attacks()
 	test_enemy_rules()
 	test_encounter()
+	test_goblin_chief()
+	test_gate_ranks()
+	test_boss_patterns()
+	await test_rank_enemies()
 	await test_scene()
 	await test_forgiving_aim()
 	test_weapons()
@@ -135,7 +139,55 @@ func test_encounter() -> void:
 	cap.start([{"title": "BIG", "enemies": ["goblin", "goblin", "goblin", "goblin", "goblin", "goblin", "goblin", "goblin"]}])
 	for i in range(40):
 		cap.advance(Encounter.SPAWN_GAP)
-	check(count[0] == Encounter.MAX_ACTIVE, "Never more than 6 active enemies")
+	check(count[0] == Encounter.MAX_ACTIVE and Encounter.MAX_ACTIVE == 8, "Never more than 8 active enemies")
+	var big := Encounter.new()
+	var spawned_big: Array[String] = []
+	big.spawn_requested.connect(func(t: String, _s: int): spawned_big.append(t))
+	var twelve: Array = []
+	for i in range(12):
+		twelve.append("goblin")
+	big.start([{"title": "BIG", "enemies": twelve}])
+	for i in range(60):
+		big.advance(Encounter.SPAWN_GAP)
+		check(big.active <= 8, "The active-enemy cap holds every frame (8)")
+	check(spawned_big.size() == 8 and big.queue.size() == 4, "Past the cap, spawns wait in the queue (8 out, 4 queued)")
+	big.enemy_removed()
+	big.advance(Encounter.SPAWN_GAP)
+	check(spawned_big.size() == 9 and big.active == 8, "A death lets the next queued enemy in")
+
+
+func test_goblin_chief() -> void:
+	var chief: Resource = load("res://resources/enemies/goblin_chief.tres")
+	var goblin: Resource = load("res://resources/enemies/goblin.tres")
+	check(chief.display_name == "GOBLIN CHIEF" and chief.boss, "The Goblin Chief is a boss named GOBLIN CHIEF")
+	check(is_equal_approx(chief.health, goblin.health * 6.0), "The Goblin Chief has six times a goblin's HP")
+	check(is_equal_approx(chief.windup, 0.9), "The Goblin Chief's heavy attack winds up for 0.9 s")
+	check(Rules.windup_time(chief.windup, chief.health, chief.health, true) == 0.9, "At full health the wind-up is 0.9 s")
+	check(not Rules.staggers(chief.health * 0.5, chief.health, true), "The Goblin Chief does not stagger")
+	var run := GateRun.new()
+	var spawned: Array[String] = []
+	var done := [false, 0]
+	run.spawn_requested.connect(func(t: String, _s: int): spawned.append(t))
+	run.boss_spawned.connect(func(): done[1] += 1)
+	run.finished.connect(func(): done[0] = true)
+	run.start()
+	for i in range(400):
+		run.advance(0.4)
+		run.encounter.active = 0 if spawned.size() < 10 else run.encounter.active
+	check(spawned.size() == 10 and spawned.back() == "goblin_chief" and done[1] == 1, "The run sends 9 enemies, then the chief once")
+	check(not done[0], "The run is not over while the chief lives")
+	run.encounter.enemy_removed()
+	run.advance(0.01)
+	check(done[0] and not run.running, "The chief's death finishes the run")
+	var left := GateRun.new()
+	var fin := [false]
+	left.finished.connect(func(): fin[0] = true)
+	left.start()
+	left.stop()
+	left.advance(60.0)
+	check(not fin[0] and not left.running, "Stopping a run mid-way never finishes it")
+	run.free()
+	left.free()
 
 
 func test_scene() -> void:
@@ -185,6 +237,195 @@ func test_forgiving_aim() -> void:
 	await process_frame
 
 
+func test_gate_ranks() -> void:
+	var bands := {1: "E", 4: "E", 5: "D", 9: "D", 10: "C", 14: "C", 15: "B", 19: "B", 20: "A", 29: "A", 30: "S", 50: "S"}
+	for level: int in bands:
+		check(GateRanks.rank_for_level(level) == bands[level], "Level %d is a rank %s gate" % [level, bands[level]])
+	var mult := {"E": 1.0, "D": 1.4, "C": 2.0, "B": 2.8, "A": 4.0, "S": 6.0}
+	var xp := {"E": 1, "D": 3, "C": 6, "B": 10, "A": 16, "S": 25}
+	var boss := {"E": "GOBLIN CHIEF", "D": "KOBOLD WARLORD", "C": "HOBGOBLIN CAPTAIN", "B": "SHAMAN ELDER", "A": "IRON WARDEN", "S": "GATE SOVEREIGN"}
+	for rank: String in mult:
+		check(is_equal_approx(GateRanks.multiplier(rank), mult[rank]), "Rank %s stats x%s" % [rank, mult[rank]])
+		check(is_equal_approx(GateRanks.multiplier(rank, true), mult[rank] * 1.25), "A red rank %s gate adds x1.25" % rank)
+		check(Rules.kill_xp(10, rank) == 10 * xp[rank] and GateRanks.xp_scale(rank) == xp[rank], "Rank %s kills give x%d XP" % [rank, xp[rank]])
+		var waves := GateRanks.waves(rank)
+		check(waves.size() == 3 and waves.back().enemies == [GateRanks.boss_id(rank)], "Rank %s: two rooms, then its boss" % rank)
+		var def: Resource = load("res://resources/enemies/%s.tres" % GateRanks.boss_id(rank))
+		check(def.display_name == boss[rank] and def.boss, "Rank %s boss is %s" % [rank, boss[rank]])
+		for wave: Dictionary in waves:
+			for kind: String in wave.enemies:
+				check(ResourceLoader.exists("res://resources/enemies/%s.tres" % kind), "%s has an enemy resource" % kind)
+	var kinds := func(rank: String) -> Array:
+		var out: Array = []
+		for room in GateRanks.waves(rank).slice(0, 2):
+			for kind: String in room.enemies:
+				if kind not in out: out.append(kind)
+		out.sort()
+		return out
+	check(kinds.call("E") == ["goblin", "kobold"] and kinds.call("D") == ["goblin", "kobold"], "E and D: goblins and kobolds")
+	check(kinds.call("C") == ["hobgoblin", "kobold"], "C: hobgoblins and kobolds")
+	check(kinds.call("B") == ["hobgoblin", "kobold_shaman"], "B: hobgoblins and kobold shamans")
+	check(kinds.call("A") == ["goblin", "hobgoblin", "kobold", "kobold_shaman"] and kinds.call("S") == kinds.call("A"), "A and S: all four kinds")
+	check(GateRanks.waves("E")[0].enemies == ["kobold", "kobold", "kobold", "goblin"] and GateRanks.waves("E")[2].title == "BOSS / GOBLIN CHIEF", "Rank E keeps Rickey's rooms")
+	check(GateRanks.waves("D")[2].title == "BOSS / KOBOLD WARLORD", "The boss room is titled after the boss")
+	# Red gates: 20 % from rank C, never below
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var below := 0
+	for i in range(200):
+		if GateRanks.roll_red(rng, "E") or GateRanks.roll_red(rng, "D"): below += 1
+	check(below == 0, "Ranks E and D are never red")
+	rng.seed = 12345
+	var reds := 0
+	for i in range(1000):
+		if GateRanks.roll_red(rng, "C"): reds += 1
+	check(reds > 150 and reds < 250, "About 20 %% of rank C gates are red (%d of 1000)" % reds)
+	rng.seed = 99
+	var first := GateRanks.roll_red(rng, "S")
+	rng.seed = 99
+	check(first == (rng.randf() < 0.2), "The red roll is one randf against 0.2 (seeded)")
+	check(GateRanks.RED_CHANCE == 0.2 and GateRanks.RED_NOTICE == "No exit until the gate is cleared.", "Red gate numbers and copy")
+	check(is_equal_approx(GatePortal.SIZES["B"].x, 1.7) and is_equal_approx(GatePortal.SIZES["B"].y, 2.3), "Gate size B 1.7 x 2.3")
+	check(is_equal_approx(GatePortal.SIZES["A"].x, 2.0) and is_equal_approx(GatePortal.SIZES["A"].y, 2.6), "Gate size A 2.0 x 2.6")
+	check(is_equal_approx(GatePortal.SIZES["S"].x, 2.4) and is_equal_approx(GatePortal.SIZES["S"].y, 3.0), "Gate size S 2.4 x 3.0")
+	check(GatePortal.RIM == Color("3FB8FF") and GatePortal.RED_RIM == Color("FF3A30"), "Rims: blue, and red #FF3A30")
+	# a run per rank sends its roster and then its boss
+	for rank: String in GateRanks.RANKS:
+		var run := GateRun.new()
+		run.rank = rank
+		var out: Array[String] = []
+		run.spawn_requested.connect(func(t: String, _s: int): out.append(t))
+		run.start()
+		var total := 0
+		for wave: Dictionary in GateRanks.waves(rank):
+			total += wave.enemies.size()
+		for i in range(600):
+			run.advance(0.4)
+			run.encounter.active = 0 if out.size() < total else run.encounter.active
+		check(out.size() == total and out.back() == GateRanks.boss_id(rank) and run.boss_id == GateRanks.boss_id(rank), "A rank %s run sends %d enemies, then its boss" % [rank, total - 1])
+		run.free()
+
+
+func test_boss_patterns() -> void:
+	var one := func(id: String, phase := 1) -> Array: return AttackPatterns.sequence(id, phase)
+	check(one.call("goblin_chief")[0].windup == 0.9, "Chief: one heavy swing, 0.9 s")
+	var warlord: Array = one.call("kobold_warlord")
+	check(warlord[0].kind == "thrust" and warlord[0].windup == 0.8, "Warlord: a spear thrust, 0.8 s")
+	check(warlord[1].kind == "combo" and warlord[1].hits == 3 and warlord[1].windup == 0.5, "Warlord: then a 3-hit combo of 0.5 s wind-ups")
+	var captain: Array = one.call("hobgoblin_captain")
+	check(captain[1].kind == "slam" and captain[1].windup == 1.2 and captain[1].radius > 2.0, "Captain: a ground slam with a wide red ring, 1.2 s")
+	var elder: Array = one.call("shaman_elder")
+	check(elder[0].kind == "orb" and elder[0].orbs == 3 and elder[0].windup == 1.0 and elder[0].speed <= 2.5, "Elder: a volley of 3 slow orbs after 1.0 s")
+	var warden: Array = one.call("iron_warden")
+	check(warden[0].kind == "heavy" and warden[0].windup == 1.0, "Warden: a heavy swing, 1.0 s")
+	check(load("res://resources/enemies/iron_warden.tres").armor == 6.0, "Warden: armoured (6 off every hit; a parry opens it fully)")
+	var one_kinds: Array = one.call("gate_sovereign", 1).map(func(a): return a.kind)
+	var two_kinds: Array = one.call("gate_sovereign", 2).map(func(a): return a.kind)
+	check("slam" in one_kinds and "orb" in one_kinds and "slam" in two_kinds and "orb" in two_kinds, "Sovereign: both phases mix the slam and orbs")
+	check(one.call("gate_sovereign", 2)[1].orbs == 3 and one.call("gate_sovereign", 1)[1].orbs == 1, "Sovereign: phase 2 fires orbs in threes")
+	check(AttackPatterns.phase_for("gate_sovereign", 100, 200) == 2 and AttackPatterns.phase_for("gate_sovereign", 101, 200) == 1, "Sovereign: phase 2 below half HP")
+	check(AttackPatterns.phase_for("iron_warden", 10, 200) == 1, "Only the Sovereign changes phase")
+	for id in ["goblin_chief", "kobold_warlord", "hobgoblin_captain", "shaman_elder", "iron_warden", "kobold_shaman"]:
+		for attack: Dictionary in one.call(id):
+			check(attack.parry or attack.dodge, "%s %s can be parried or dodged" % [id, attack.kind])
+	for phase in [1, 2]:
+		for attack: Dictionary in one.call("gate_sovereign", phase):
+			check(attack.parry or attack.dodge, "Sovereign %s can be parried or dodged" % attack.kind)
+			if attack.kind == "orb":
+				check(attack.dodge and attack.speed <= 2.6 and attack.windup >= 0.8, "Sovereign orbs are slow and telegraphed")
+	check(is_equal_approx(AttackPatterns.ORB_HIT_RADIUS, 0.2) and AttackPatterns.ORB_HIT_RADIUS < 0.25, "An orb's hit radius is under the 0.25 m lean")
+	for id in ["kobold_warlord", "hobgoblin_captain", "shaman_elder", "iron_warden", "gate_sovereign"]:
+		var def: Resource = load("res://resources/enemies/%s.tres" % id)
+		check(def.boss and def.reach >= 1.2 and def.reach <= 1.6, "%s closes to melee range before attacking (reach %.2f)" % [id, def.reach])
+
+
+## The roster's kinds are real enemies with models, scaled and looked differently.
+func test_rank_enemies() -> void:
+	var Enemy = load("res://scripts/test_enemy.gd")
+	var holder := Node3D.new()
+	root.add_child(holder)
+	await process_frame
+	var goblin = Enemy.new()
+	holder.add_child(goblin)
+	goblin.setup(load("res://resources/enemies/goblin.tres"), false)
+	var hob = Enemy.new()
+	holder.add_child(hob)
+	hob.setup(load("res://resources/enemies/hobgoblin.tres"), false)
+	check(hob.model != null and is_equal_approx(hob.model.scale.x, goblin.model.scale.x * 1.3), "Hobgoblin: the goblin model at x1.3")
+	var tint := _mesh_color(hob.model)
+	var plain := _mesh_color(goblin.model)
+	check(tint.r > tint.g and tint.r > tint.b and tint.r > plain.r * 0.4 and plain != tint, "Hobgoblin: dark red skin over the goblin's")
+	var shaman = Enemy.new()
+	holder.add_child(shaman)
+	shaman.setup(load("res://resources/enemies/kobold_shaman.tres"), false)
+	check(shaman.is_kobold_model() and _has_glow(shaman.model), "Kobold shaman: the kobold model with a blue glow")
+	var warden = Enemy.new()
+	holder.add_child(warden)
+	warden.setup(load("res://resources/enemies/iron_warden.tres"), false)
+	check(is_equal_approx(warden.model.scale.x, 2.0) and _any_metal(warden.model), "Iron Warden: goblin x2.0, grey metal")
+	var sovereign = Enemy.new()
+	holder.add_child(sovereign)
+	sovereign.setup(load("res://resources/enemies/gate_sovereign.tres"), false)
+	check(is_equal_approx(sovereign.model.scale.x, 2.4) and _has_glow(sovereign.model), "Gate Sovereign: goblin x2.4, black with gold")
+	for pair in [["kobold_warlord", true], ["hobgoblin_captain", false], ["shaman_elder", true]]:
+		var e = Enemy.new()
+		holder.add_child(e)
+		e.setup(load("res://resources/enemies/%s.tres" % pair[0]), false)
+		check(e.is_kobold_model() == pair[1] and e.boss_bar != null, "%s: a model and an HP bar" % pair[0])
+	# rank scaling touches this enemy only, not the shared resource
+	var base_hp: float = load("res://resources/enemies/goblin.tres").health
+	goblin.apply_rank(2.8)
+	check(is_equal_approx(goblin.hp, base_hp * 2.8) and is_equal_approx(goblin.attack_damage(), 10.0 * 2.8), "Rank scaling: x2.8 HP and damage")
+	check(is_equal_approx(load("res://resources/enemies/goblin.tres").health, base_hp), "Rank scaling leaves the resource alone")
+	# a combo is three blows, a parry breaks it
+	var lord = Enemy.new()
+	holder.add_child(lord)
+	lord.setup(load("res://resources/enemies/kobold_warlord.tres"), false)
+	lord.begin_attack(0.0, 1.0, 1, Vector3(0, 0, 3))
+	check(lord.attack.kind == "thrust" and absf(lord.impact_at - 0.8) < 0.001 and lord.combo_left == 0, "Warlord opens with the 0.8 s thrust")
+	lord.recover(1.0)
+	lord.begin_attack(2.0, 1.0, 2, Vector3(0, 0, 3))
+	check(lord.attack.kind == "combo" and lord.combo_left == 2 and absf(lord.impact_at - 2.5) < 0.001, "Warlord's combo: 3 blows of 0.5 s")
+	lord.recover(2.5)
+	check(lord.combo_left == 2 and lord.ready_at < 2.5 + 0.5, "Between combo blows it recovers only briefly")
+	lord.begin_attack(3.0, 1.0, 3, Vector3(0, 0, 3))
+	check(lord.combo_left == 1 and lord.attack.kind == "combo", "The second blow of the combo")
+	lord.recover(3.5, true)
+	check(lord.combo_left == 0 and lord.is_stunned(3.5), "A parry breaks the combo and stuns")
+	# the slam's ring is wider than a swing's
+	var captain = Enemy.new()
+	holder.add_child(captain)
+	captain.setup(load("res://resources/enemies/hobgoblin_captain.tres"), false)
+	captain.begin_attack(0.0, 1.0, 1, Vector3(0, 0, 3))
+	var swing_scale: float = captain.ring.scale.x
+	captain.recover(1.0)
+	captain.begin_attack(2.0, 1.0, 2, Vector3(0, 0, 3))
+	check(captain.attack.kind == "slam" and absf(captain.impact_at - 3.2) < 0.001 and captain.ring.scale.x > swing_scale * 1.4, "Captain's slam: 1.2 s wind-up and a wide red ring")
+	check(captain.attack_reach() > 2.0, "The slam reaches 2.2 m")
+	holder.queue_free()
+	await process_frame
+
+
+func _mesh_color(model: Node) -> Color:
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if String(mesh.name).ends_with("Eyes"): continue
+		var m := mesh.get_active_material(0)
+		if m is StandardMaterial3D: return (m as StandardMaterial3D).albedo_color
+	return Color.BLACK
+
+
+func _has_glow(model: Node) -> bool:
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mesh.get_active_material(0)
+		if m is StandardMaterial3D and (m as StandardMaterial3D).emission_enabled and not String(mesh.name).ends_with("Eyes"): return true
+	return false
+
+
+func _any_metal(model: Node) -> bool:
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mesh.get_active_material(0)
+		if m is StandardMaterial3D and (m as StandardMaterial3D).metallic > 0.5: return true
+	return false
 func test_weapons() -> void:
 	var expected := {"rusty_dagger": 10.0, "iron_shortsword": 12.0, "steel_dagger": 14.0, "knight_longsword": 17.0, "mana_bow": 9.0}
 	check(Weapons.IDS.size() == 5 and Weapons.all().size() == 5, "Five weapons in the Armory")

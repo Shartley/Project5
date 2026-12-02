@@ -19,8 +19,10 @@ var shortcuts: Array[Node3D] = []
 var shortcut_open := false
 var entered_wave := -1
 var exit_portal: Node3D
+var gate_kind := "warren"
 
 func build(gate_id: String = "warren") -> void:
+	gate_kind = gate_id
 	var floor := World.box(self, Vector3(0, -0.15, -13), Vector3(10.4, 0.3, 46), WALL, true)
 	var floor_material: BaseMaterial3D = World.FLOOR_MATERIAL.duplicate()
 	floor_material.uv1_scale = Vector3(5, 23, 1)
@@ -34,6 +36,8 @@ func build(gate_id: String = "warren") -> void:
 		names = ["NEST GUARD", "SPITTER DEN", "ANTECHAMBER", "KASAKA'S LAIR"]
 		for at in [Vector3(-2.9, 0.7, 0), Vector3(2.9, 0.7, -11)]:
 			_stone(at, Vector3(1.5, 1.4, 1.5))
+		var tactics := World.label(self, "NEST GUARD\nCover on the left. Open spear lane on the right.", Vector3(0, 2.15, 2.8), 17, World.BLUE)
+		tactics.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	elif gate_id == "trial":
 		names[0] = "S-RANK TRIAL"
 	for index in range(THRESHOLDS.size()):
@@ -116,7 +120,11 @@ func _open_door(index: int) -> void:
 		door.queue_free()
 		doors[index] = null
 
-func spawn_point(wave: int, slot: int) -> Vector3:
+func spawn_point(wave: int, slot: int, enemy_type: String = "") -> Vector3:
+	if gate_kind == "nest" and wave == 0:
+		if enemy_type == "spitter":
+			return Vector3(-2.9, 0, -4.4)
+		return Vector3(2.4 if slot % 2 == 0 else 0.7, 0, -3.7)
 	var lanes := [-2.9, 1.6, -1.6, 2.9]
 	return Vector3(lanes[slot % lanes.size()], 0, SPAWN_Z[wave])
 

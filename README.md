@@ -6,7 +6,7 @@ Godot **4.7.2** project using the **Compatibility** renderer. The desktop campai
 
 The GitHub Pages address is **https://shartley.github.io/Project5/** once Pages is enabled and the deployment completes. Click **Play in browser**, then choose an activity. Use a desktop browser with WebGL 2, WebAssembly, a keyboard, and a mouse. The browser build includes the F1 test panel and the same workout, stats, practice, and Penalty Zone as the desktop build.
 
-Escape releases the mouse and pauses the game. Click **Resume** to capture it again; switching tabs also pauses gameplay. Progress lasts until the page is reloaded. Quest/OpenXR testing uses the native game described below.
+Escape releases the mouse and pauses the game. Click **Resume** to capture it again; switching tabs also pauses gameplay. Checkpoints on web depend on the browser allowing persistent storage. Quest/OpenXR testing uses the native game described below.
 
 ### One-time GitHub Pages setup
 
@@ -34,7 +34,7 @@ Open **http://127.0.0.1:8065/**. Serve the export over HTTP; opening `index.html
 3. Choose **Begin daily workout**, **Training**, or **Enter chamber**.
 4. Press **F1** for test controls. No headset or MCP connection is needed for desktop play.
 
-Progress lasts for the current launch. F1 > **Reset entire session** restores the starting state. The player rig and most attackers are still simple stand-ins so Rocky's work is testable independently of Rickey's combat and Samaii's gates/extraction.
+F1 > **Reset entire session** restores the current session to its starting state. Debug-modified runs skip checkpoint writes. Some enemies still use stand-in models.
 
 **Art:** the dagger, the Kobold, Goblin and Goblin Chieftain models, the hub's gate portal, and the stone look of the Practice Chamber and Penalty Zone are the real art (sources and licences in [assets/CREDITS.md](assets/CREDITS.md); every model is rebuilt by a Blender script in `tools/blender/`). The other enemy types are still boxes until their models are made. A free-roam art walkthrough and a short Mac/Quest guide are in [docs/how-to-run.md](docs/how-to-run.md).
 
@@ -78,10 +78,10 @@ Test actions display **TEST STATE MODIFIED**. Portal lights reflect progression;
 
 1. Enter the chamber, stand on the blue pad, and press E. Follow the workout beat prompts until the hub portal opens.
 2. Clear the Goblin Warren. Extract a regular Goblin or Kobold if you want a companion. Take the marked exit to return to the hub.
-3. The hub portal now leads to Kasaka's Nest. Its first chamber mixes close-range Lizardmen with Spitters. Send a close-range shadow after a Spitter while you occupy the guard, or command a Kobold to strike from spear range. Keep the doorway and stone cover between you and ranged opponents while regrouping. Clear both rooms, unlock the shortcut, defeat Kasaka, and exit to the hub.
+3. The hub portal now leads to Kasaka's Nest. In the Nest Guard room, the Spitter enters on the cover side while the Lizardmen come down the center and right lane. Send a Goblin after the Spitter while you occupy the guard, or use the right lane for the Kobold's longer reach. Use C to hold a lane and X to bring the shadow back around the doorway. Clear both rooms, unlock the shortcut, defeat Kasaka, and exit to the hub.
 4. Take the hub portal into the Final Rank Challenge. Defeat the mixed roster and the Chieftain's reinforcements, then walk through the exit to see the S-rank victory screen. Previously cleared gates are available from the hub pause menu.
 
-Defeat returns you to the hub. It resets the current gate and dismisses the active companion. XP, equipment, cleared gates, rank, and stored shadow types carry forward. This campaign is designed for one sitting, with session progress through the hub and no cross-launch checkpoint.
+Defeat returns you to the hub and resets the current gate and active companion. XP, equipment, cleared gates, rank, and stored shadows carry forward. Returning to the hub after clearing a gate saves a checkpoint, whether you use the exit or the pause menu. Choose **Continue** on the title screen to resume it. **New Game** keeps the old checkpoint until you confirm a new game, clear a gate, and return to the hub.
 
 ## Campaign Shadow Extraction
 
@@ -100,6 +100,8 @@ After defeating an eligible monster, aim at its purple marker from within 3 m an
 All eligible shadows cost 10 MP. Lizardman and Spitter summons reuse the reptile model with distinct silhouettes and colors.
 
 In a campaign gate on keyboard, Q cycles stored shadows and G summons the selected type for 10 MP. Only one shadow can be active. The Goblin fights close and the Kobold has longer spear reach. Aim at a living enemy and press Z to attack, press X to regroup, or press C to hold. The HUD shows the current order. The active shadow is dismissed on death or exit. Quest extraction uses the same storage rules, with companion commands currently available through keyboard and mouse.
+
+Open **Shadow Training** from the hub menu on keyboard to practice the extraction and command sequence. The drill uses its own resources and leaves campaign progress intact. In campaign combat, the target marker identifies the current target, and damage marked **SHADOW** came from the companion.
 
 ## Weapons
 

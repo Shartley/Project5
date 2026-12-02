@@ -27,8 +27,10 @@ func _initialize() -> void:
 	await test_scene()
 	await test_warren_recap()
 	await test_shadow_companion()
+	await test_shadow_drill()
 	await test_warren_rooms()
 	await test_campaign()
+	await test_hub_checkpoint()
 	await test_forgiving_aim()
 	test_weapons()
 	await test_weapon_damage()
@@ -246,7 +248,9 @@ func test_shadow_companion() -> void:
 	stats.xp = 0
 	var potions: int = stats.potions.health
 	game.companion.set_order("Attack", enemy)
+	check(is_instance_valid(game.companion.target_marker), "Attack marks the companion target")
 	game.companion.advance(TICK, game.player)
+	check(game.companion.target_marker == null and game.ui.shadow_notice.text.contains("Kobold Shadow defeated Goblin Chieftain"), "The kill clears the marker and attributes the strike")
 	var kill_xp: int = stats.xp
 	game.hit_enemy(enemy, 10.0)
 	check(enemy.state == "dying" and kill_xp > 0 and stats.xp == kill_xp and game.encounter.active == 0, "Kobold hits from spear range and the kill counts once")
@@ -263,6 +267,52 @@ func test_shadow_companion() -> void:
 	game.on_death()
 	await process_frame
 	check(game.room == "hub" and not is_instance_valid(game.companion), "Death dismisses the active companion")
+	game.queue_free()
+	await process_frame
+
+
+func test_shadow_drill() -> void:
+	var game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	game.set_physics_process(false)
+	await process_frame
+	var stats = root.get_node("PlayerStats")
+	var progress = root.get_node("Progress")
+	stats.reset()
+	progress.reset()
+	progress.register_stored_shadow_type("spitter")
+	stats.equip_weapon("mana_bow")
+	stats.mp = 6.0
+	var xp: int = stats.xp
+	var points: int = stats.points
+	var potions: Dictionary = stats.potions.duplicate()
+	var types: Array[String] = progress.unlocked_types.duplicate()
+	game.start_shadow_drill()
+	check(game.room == "shadow_drill" and not game.player.weapon_is_bow, "Drill equips its own practice blade")
+	game.hit_enemy(game.enemies[0], 99.0)
+	game.shadow_extraction.candidates[0].timer.time_left = 0.0
+	game.handle_intent("interact")
+	check(game.enemies.size() == 1, "E respawns a practice target after expiration")
+	game.hit_enemy(game.enemies[0], 99.0)
+	var extractor = game.shadow_extraction
+	extractor._attempt(extractor.candidates.back())
+	game.simulate(TICK)
+	game.handle_shadow_command("shadow_summon")
+	check(not is_instance_valid(game.companion), "Drill requires selection before summon")
+	game.handle_shadow_command("shadow_select")
+	game.handle_shadow_command("shadow_summon")
+	check(game.companion.enemy_type == "goblin" and game.shadow_drill.stats.mp == 10.0 and stats.mp == 6.0, "Drill charges only practice MP")
+	var target = game.enemies[0]
+	game.player.camera.look_at(target.global_position + Vector3.UP * 0.7)
+	await physics_frame
+	game.handle_shadow_command("shadow_attack")
+	check(game.companion.target == target, "Drill uses the real attack command")
+	game.companion.global_position = target.global_position + Vector3(0, 0, 1)
+	game.simulate(TICK)
+	game.handle_shadow_command("shadow_regroup")
+	check(game.shadow_drill.step == game.ShadowDrill.Step.COMPLETE, "Drill requires a real hit and regroup")
+	game.change_room("hub")
+	check(game.player.weapon_is_bow and stats.mp == 6.0 and stats.xp == xp and stats.points == points and stats.potions == potions and progress.stored_shadow_types == ["spitter"] and progress.unlocked_types == types, "Leaving drill preserves campaign equipment, MP, XP, loot and unlocks")
 	game.queue_free()
 	await process_frame
 
@@ -376,6 +426,71 @@ func test_campaign() -> void:
 	game.enter_gate("warren")
 	game.finish_gate()
 	check(stats.rank == "S" and stats.owned_weapons == first_weapons and progress.cleared_gates == ["warren", "nest", "trial"], "Replaying a gate preserves rank and first-clear rewards")
+	game.queue_free()
+	await process_frame
+
+
+func test_hub_checkpoint() -> void:
+	var scene = load("res://scenes/main.tscn")
+	var game = scene.instantiate()
+	var path := "user://checkpoint-regression-" + str(Time.get_ticks_usec())
+	game.checkpoint.path = path
+	var stats = root.get_node("PlayerStats")
+	var progress = root.get_node("Progress")
+	stats.reset()
+	progress.reset()
+	root.add_child(game)
+	game.set_physics_process(false)
+	await process_frame
+	check(game.ui.page == "welcome" and game.checkpoint.read().is_empty(), "Fresh title has no Continue")
+	game.begin_new_campaign()
+	progress.start_workout()
+	progress.complete_workout()
+	game.enter_gate("warren")
+	progress.register_stored_shadow_type("kobold")
+	stats.add_xp(27)
+	stats.spend_point("Vitality")
+	stats.equip_weapon("mana_bow")
+	game.finish_gate()
+	game.leave_cleared_gate("warren")
+	check(game.checkpoint.read().get("generation") == 1, "Returning from a cleared gate writes a checkpoint")
+	DirAccess.make_dir_absolute(path + ".0.cfg.tmp")
+	check(not game.checkpoint.write(stats, progress) and game.checkpoint.read().get("generation") == 1, "A failed write preserves the previous checkpoint")
+	DirAccess.remove_absolute(path + ".0.cfg.tmp")
+	var saved: Dictionary = game.checkpoint.read()
+	game.queue_free()
+	await process_frame
+	stats.reset()
+	progress.reset()
+	game = scene.instantiate()
+	game.checkpoint.path = path
+	root.add_child(game)
+	game.set_physics_process(false)
+	await process_frame
+	check(game.ui.page == "checkpoint_title" and game.continue_campaign(), "Relaunched title offers Continue and restores to the hub")
+	check(game.room == "hub" and game.hub_gate_sign.text == "Kasaka's Nest" and not is_instance_valid(game.companion), "Continue restores the next gate and no active encounter")
+	check(stats.xp == 27 and stats.stats.Vitality == 11 and game.player.weapon_is_bow and progress.stored_shadow_types == ["kobold"] and stats.rank == "D", "Continue restores stats, equipped weapon, rank and shadows")
+	game.enter_gate("warren")
+	game.handle_ui("hub", null)
+	check(game.checkpoint.read().get("generation") == 1, "Leaving an unfinished replay does not replace the checkpoint")
+	game.enter_gate("warren")
+	game.finish_gate()
+	check(stats.owned_weapons == saved.stats.owned_weapons and not game.warren_recap.text.contains("Armory unlocked"), "Continuing then replaying a gate does not grant first-clear rewards again")
+	game.handle_ui("hub", null)
+	check(game.room == "hub" and game.checkpoint.read().get("generation") == 2, "Returning from a cleared gate through the pause menu also saves")
+	var invalid := ConfigFile.new()
+	invalid.set_value("checkpoint", "version", 999)
+	invalid.save(path + ".0.cfg")
+	check(game.checkpoint.read().get("generation") == 1, "Invalid newest checkpoint falls back to the previous valid slot")
+	game.set_menu("checkpoint_title")
+	game.handle_ui("confirm_new_game", null)
+	game.begin_new_campaign()
+	check(stats.rank == "E" and progress.cleared_gates.is_empty() and game.checkpoint.read().get("generation") == 1, "New Game starts fresh while retaining the old checkpoint")
+	invalid.save(path + ".1.cfg")
+	game.set_menu("checkpoint_title")
+	check(not game.continue_campaign() and game.ui.page == "welcome", "Two invalid slots fail gracefully without loading")
+	DirAccess.remove_absolute(path + ".0.cfg")
+	DirAccess.remove_absolute(path + ".1.cfg")
 	game.queue_free()
 	await process_frame
 

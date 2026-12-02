@@ -76,6 +76,7 @@ func run() -> void:
 	stats = root.get_node("PlayerStats")
 	progress = root.get_node("Progress")
 	game = load("res://scenes/main.tscn").instantiate()
+	game.checkpoint.path = "user://campaign-playtest-" + str(Time.get_ticks_usec())
 	root.add_child(game)
 	await process_frame
 	await process_frame
@@ -95,6 +96,7 @@ func run() -> void:
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("res://.godot/campaign-victory.png")
 			var passed: bool = stats.rank == "S" and progress.cleared_gates == ["warren", "nest", "trial"] and not game.test_modified
+			clean_playtest_checkpoints()
 			quit(0 if passed else 1)
 			return
 		if game.menu_open: continue
@@ -184,4 +186,11 @@ func run() -> void:
 		if i % 1500 == 0:
 			print("FIGHT ", phase, " hp=", stats.hp, " enemy=", enemy.definition.id, " hp=", enemy.hp, " d=", distance, " pos=", at)
 	print("TIMEOUT room=", game.room, " phase=", last_phase, " pos=", game.player.global_position, " rank=", stats.rank, " clears=", progress.cleared_gates, " hp=", stats.hp)
+	clean_playtest_checkpoints()
 	quit(1)
+
+func clean_playtest_checkpoints() -> void:
+	for suffix in [".0.cfg", ".1.cfg", ".0.cfg.tmp", ".1.cfg.tmp"]:
+		var path: String = game.checkpoint.path + suffix
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)

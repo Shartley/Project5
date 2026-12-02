@@ -17,6 +17,7 @@ const ArmoryRack = preload("res://scripts/armory_rack.gd")
 const ManaArrow = preload("res://scripts/mana_arrow.gd")
 const WarrenRecap = preload("res://scenes/warren_recap.tscn")
 const ShadowExtraction = preload("res://scripts/shadow_extraction.gd")
+const ShadowDrill = preload("res://scripts/shadow_drill.gd")
 const ShadowCompanion = preload("res://scenes/shadow_companion.tscn")
 const ShadowRules = preload("res://scripts/shadow_companion.gd")
 const Campaign = preload("res://scripts/campaign.gd")
@@ -79,6 +80,7 @@ var player_light: OmniLight3D
 var encounter := Encounter.new()
 var warren_recap: Label
 var shadow_extraction: Node3D
+var shadow_drill: Node
 var companion: CharacterBody3D
 var warren_gate: Node3D
 var hub_gate_sign: Label3D
@@ -214,6 +216,9 @@ func apply_room_mood(kind: String) -> void:
 		player_light.visible = dungeon
 
 func change_room(kind: String) -> void:
+	if is_instance_valid(shadow_drill):
+		player.equip(PlayerStats.weapon())
+		shadow_drill = null
 	ui.shadow_notice_left = 0.0
 	companion = null
 	hub_gate_sign = null
@@ -240,7 +245,7 @@ func change_room(kind: String) -> void:
 				call_deferred("take_warren_shortcut", warren_gate, destination)
 		)
 	else:
-		world.build(kind)
+		world.build("training" if kind == "shadow_drill" else kind)
 	apply_room_mood(kind)
 	world.set_portal_open(Progress.portals_open)
 	player.in_hub = kind == "hub"
@@ -270,6 +275,7 @@ func change_room(kind: String) -> void:
 		xr_feedback = World.label(world, "", Vector3(0, 2.3, -1.5), 30, World.BLUE)
 		xr_feedback.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	set_menu("")
+	ui.refresh_stats()
 
 func clear_enemies() -> void:
 	for enemy in enemies:
@@ -318,7 +324,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if menu_open or xr_enabled:
 		return
 	for id in ["shadow_select", "shadow_summon", "shadow_attack", "shadow_regroup", "shadow_hold"]:
-		if is_campaign_gate() and event.is_action_pressed(id):
+		if shadow_commands_available() and event.is_action_pressed(id):
 			handle_shadow_command(id)
 			get_viewport().set_input_as_handled()
 			return
@@ -329,6 +335,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		handle_intent("attack_release")
 
 func handle_intent(id: String) -> void:
+	if is_instance_valid(shadow_drill):
+		if id == "interact" and not menu_open and shadow_drill.step == ShadowDrill.Step.EXTRACT and not drill_corpse_available():
+			retry_shadow_drill()
+		if id not in ["pause_game", "attack", "attack_release"]:
+			return
+		if id != "pause_game" and shadow_drill.step != ShadowDrill.Step.DEFEAT:
+			return
 	match id:
 		"pause_game": set_menu("pause" if OS.has_feature("web") else ("" if menu_open else "pause"))
 		"stats": set_menu("" if ui.page == "stats" else "stats")
@@ -367,7 +380,10 @@ func handle_intent(id: String) -> void:
 				"tonic_potion", "drink_tonic": PlayerStats.use_potion("tonic")
 
 func handle_ui(id: String, payload: Variant) -> void:
+	if is_instance_valid(shadow_drill) and id not in ["close", "hub"]:
+		return
 	match id:
+		"shadow_drill": start_shadow_drill()
 		"close": set_menu("")
 		"stats": set_menu("stats")
 		"armory": set_menu("armory")
@@ -508,6 +524,16 @@ func _physics_process(delta: float) -> void:
 
 func simulate(delta: float) -> void:
 	now += delta
+	if is_instance_valid(shadow_drill):
+		player.advance(delta, shadow_drill.stats)
+		if shadow_drill.step == ShadowDrill.Step.DEFEAT and Rules.attack_active(player.swing_heavy, player.swing_time) and not swing_hit:
+			swing_hit = true
+			desktop_hit()
+		if is_instance_valid(companion):
+			companion.advance(delta, player)
+		if shadow_drill.step == ShadowDrill.Step.EXTRACT and not shadow_extraction.practice_shadows.is_empty():
+			shadow_drill.step = ShadowDrill.Step.SELECT
+		return
 	player.advance(delta, PlayerStats)
 	PlayerStats.set_awake_enemy_count(enemies.size() + (1 if awake_override else 0))
 	PlayerStats.advance(delta)
@@ -624,7 +650,7 @@ func desktop_hit() -> void:
 	var from: Vector3 = player.camera.global_position
 	var forward: Vector3 = -player.camera.global_basis.z
 	var swing := float(Rules.attack_profile(player.swing_heavy).swing)
-	var reach: float = PlayerStats.weapon().desktop_reach  # 2.2 m for the daggers (GDD 2.1)
+	var reach: float = combat_stats().weapon().desktop_reach  # 2.2 m for the daggers (GDD 2.1)
 	var query := PhysicsRayQueryParameters3D.create(from, from + forward * reach, 3)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty() and hit.collider in enemies:
@@ -666,8 +692,9 @@ func hit_enemy(enemy: CharacterBody3D, multiplier: float, point: Vector3 = Vecto
 	if not point.is_finite():
 		point = enemy.global_position + Vector3(0, enemy.body_height * 0.6, 0)
 	var zone := Rules.zone_for_height(point.y - enemy.global_position.y, enemy.body_height)
-	var crit := rng.randf() < PlayerStats.crit_chance()
-	var raw := float(Rules.damage(base if base >= 0.0 else PlayerStats.weapon().base_damage, multiplier, PlayerStats.damage_multiplier(), zone, crit, 0.0))
+	var stats := combat_stats()
+	var crit: bool = rng.randf() < stats.crit_chance()
+	var raw := float(Rules.damage(base if base >= 0.0 else stats.weapon().base_damage, multiplier, stats.damage_multiplier(), zone, crit, 0.0))
 	var result: Dictionary = enemy.receive_hit(raw, now)
 	audio.play_cue("hit", point)
 	spark(point, crit)
@@ -675,6 +702,8 @@ func hit_enemy(enemy: CharacterBody3D, multiplier: float, point: Vector3 = Vecto
 		ui.notify("%d damage / invulnerable training target" % maxi(0, int(raw - enemy.definition.armor)))
 		return
 	damage_number(point, int(result.dealt), crit, zone, attacker)
+	if is_instance_valid(shadow_drill) and shadow_drill.step == ShadowDrill.Step.WAIT_FOR_HIT and not attacker.is_empty() and result.dealt > 0:
+		shadow_drill.step = ShadowDrill.Step.REGROUP
 	if result.killed:
 		kill_enemy(enemy)
 		if not attacker.is_empty():
@@ -691,6 +720,11 @@ func kill_enemy(enemy: CharacterBody3D) -> void:
 		companion.set_order("Follow")
 	enemies.erase(enemy)
 	enemy.die()
+	if is_instance_valid(shadow_drill):
+		if shadow_drill.step == ShadowDrill.Step.DEFEAT:
+			shadow_extraction.offer(enemy, enemy.definition.id)
+			shadow_drill.step = ShadowDrill.Step.EXTRACT
+		return
 	penalty.enemy_removed()
 	if not is_campaign_gate():
 		return
@@ -708,10 +742,11 @@ func kill_enemy(enemy: CharacterBody3D) -> void:
 			ui.notify("%s potion found" % kind.capitalize())
 
 func selected_shadow_type() -> String:
-	if selected_shadow in Progress.stored_shadow_types:
+	var stored := available_shadows()
+	if selected_shadow in stored:
 		return selected_shadow
 	for type: String in ShadowRules.TYPES:
-		if type in Progress.stored_shadow_types:
+		if type in stored:
 			return type
 	return ""
 
@@ -721,15 +756,20 @@ func shadow_controls() -> String:
 	return "Shadow: %s  |  Active: %s  |  Q Select   G Summon (10 MP)   Z Attack   X Regroup   C Hold" % [choice if not choice.is_empty() else "None stored", active]
 
 func handle_shadow_command(action: String) -> void:
-	if not is_campaign_gate() or menu_open or PlayerStats.dead:
+	if not shadow_commands_available() or menu_open or PlayerStats.dead:
+		return
+	if is_instance_valid(shadow_drill) and not drill_accepts(action):
+		ui.notify(shadow_drill.instruction(drill_corpse_available()))
 		return
 	match action:
 		"shadow_select":
-			var types := ShadowRules.TYPES.filter(func(type: String) -> bool: return type in Progress.stored_shadow_types)
+			var stored := available_shadows()
+			var types := ShadowRules.TYPES.filter(func(type: String) -> bool: return type in stored)
 			if types.is_empty():
 				ui.notify("Extract an eligible monster first.")
 			else:
 				selected_shadow = types[(types.find(selected_shadow_type()) + 1) % types.size()]
+				if is_instance_valid(shadow_drill): shadow_drill.step = ShadowDrill.Step.SUMMON
 		"shadow_summon":
 			summon_shadow()
 		_:
@@ -747,18 +787,23 @@ func handle_shadow_command(action: String) -> void:
 					else:
 						companion.set_order("Attack", target)
 						ui.notify("%s is attacking %s." % [companion.display_name(), target.definition.display_name])
-				"shadow_regroup": companion.set_order("Follow")
+						if is_instance_valid(shadow_drill): shadow_drill.step = ShadowDrill.Step.WAIT_FOR_HIT
+				"shadow_regroup":
+					companion.set_order("Follow")
+					if is_instance_valid(shadow_drill): shadow_drill.step = ShadowDrill.Step.COMPLETE
 				"shadow_hold": companion.set_order("Hold")
 
 func summon_shadow() -> bool:
-	if not is_campaign_gate() or menu_open or PlayerStats.dead:
+	if not shadow_commands_available() or menu_open or PlayerStats.dead:
+		return false
+	if is_instance_valid(shadow_drill) and shadow_drill.step != ShadowDrill.Step.SUMMON:
 		return false
 	var type := selected_shadow_type()
 	if is_instance_valid(companion):
 		ui.notify("A shadow is already active.")
 	elif type.is_empty():
 		ui.notify("Extract an eligible monster first.")
-	elif not PlayerStats.try_spend_mp(ShadowRules.COST):
+	elif not combat_stats().try_spend_mp(ShadowRules.COST):
 		ui.notify("Summoning requires 10 MP.")
 	else:
 		companion = ShadowCompanion.instantiate()
@@ -768,12 +813,59 @@ func summon_shadow() -> bool:
 		companion.struck.connect(func(enemy: CharacterBody3D, damage: float):
 			if enemies.has(enemy): hit_enemy(enemy, 1.0, Vector3.INF, damage, companion.display_name())
 		)
-		if shadow_order_taught:
+		if is_instance_valid(shadow_drill):
+			shadow_drill.step = ShadowDrill.Step.ATTACK
+			spawn_enemy("kobold", Vector3(0, 0, -0.9), false)
+			ui.notify("Practice Goblin summoned for 10 MP.")
+		elif shadow_order_taught:
 			ui.notify("%s Shadow summoned  /  10 MP" % type.capitalize())
 		else:
 			shadow_order_taught = true
 			ui.notify("%s summoned. Aim at a foe: Z attack, X regroup, C hold." % type.capitalize())
 		return true
+	return false
+
+func combat_stats() -> Node:
+	return shadow_drill.stats if is_instance_valid(shadow_drill) else PlayerStats
+
+func available_shadows() -> Array[String]:
+	return shadow_extraction.practice_shadows if is_instance_valid(shadow_drill) else Progress.stored_shadow_types
+
+func shadow_commands_available() -> bool:
+	return is_campaign_gate() or is_instance_valid(shadow_drill)
+
+func start_shadow_drill() -> void:
+	if room != "hub" or workout.active or xr_enabled:
+		return
+	change_room("shadow_drill")
+	shadow_drill = ShadowDrill.new()
+	world.add_child(shadow_drill)
+	shadow_drill.stats.changed.connect(ui.refresh_stats)
+	player.equip(shadow_drill.stats.weapon())
+	shadow_extraction = ShadowExtraction.new()
+	shadow_extraction.practice_only = true
+	world.add_child(shadow_extraction)
+	shadow_extraction.feedback.connect(ui.notify)
+	retry_shadow_drill()
+	ui.refresh_stats()
+
+func retry_shadow_drill() -> void:
+	shadow_drill.step = ShadowDrill.Step.DEFEAT
+	player.place_at(Vector3(0, 0.05, 1.5))
+	spawn_enemy("goblin", Vector3(0, 0, -0.35), false)
+
+func drill_corpse_available() -> bool:
+	for candidate in shadow_extraction.candidates:
+		if is_instance_valid(candidate.marker) and candidate.timer.time_left > 0.0:
+			return true
+	return false
+
+func drill_accepts(action: String) -> bool:
+	match shadow_drill.step:
+		ShadowDrill.Step.SELECT: return action == "shadow_select"
+		ShadowDrill.Step.SUMMON: return action == "shadow_summon"
+		ShadowDrill.Step.ATTACK: return action == "shadow_attack"
+		ShadowDrill.Step.REGROUP: return action == "shadow_regroup"
 	return false
 
 ## Floating damage number: white, gold for a crit, with the zone for head hits.

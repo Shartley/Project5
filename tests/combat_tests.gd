@@ -27,6 +27,7 @@ func _initialize() -> void:
 	await test_scene()
 	await test_warren_recap()
 	await test_shadow_companion()
+	await test_shadow_drill()
 	await test_warren_rooms()
 	await test_campaign()
 	await test_forgiving_aim()
@@ -265,6 +266,52 @@ func test_shadow_companion() -> void:
 	game.on_death()
 	await process_frame
 	check(game.room == "hub" and not is_instance_valid(game.companion), "Death dismisses the active companion")
+	game.queue_free()
+	await process_frame
+
+
+func test_shadow_drill() -> void:
+	var game = load("res://scenes/main.tscn").instantiate()
+	root.add_child(game)
+	game.set_physics_process(false)
+	await process_frame
+	var stats = root.get_node("PlayerStats")
+	var progress = root.get_node("Progress")
+	stats.reset()
+	progress.reset()
+	progress.register_stored_shadow_type("spitter")
+	stats.equip_weapon("mana_bow")
+	stats.mp = 6.0
+	var xp: int = stats.xp
+	var points: int = stats.points
+	var potions: Dictionary = stats.potions.duplicate()
+	var types: Array[String] = progress.unlocked_types.duplicate()
+	game.start_shadow_drill()
+	check(game.room == "shadow_drill" and not game.player.weapon_is_bow, "Drill equips its own practice blade")
+	game.hit_enemy(game.enemies[0], 99.0)
+	game.shadow_extraction.candidates[0].timer.time_left = 0.0
+	game.handle_intent("interact")
+	check(game.enemies.size() == 1, "E respawns a practice target after expiration")
+	game.hit_enemy(game.enemies[0], 99.0)
+	var extractor = game.shadow_extraction
+	extractor._attempt(extractor.candidates.back())
+	game.simulate(TICK)
+	game.handle_shadow_command("shadow_summon")
+	check(not is_instance_valid(game.companion), "Drill requires selection before summon")
+	game.handle_shadow_command("shadow_select")
+	game.handle_shadow_command("shadow_summon")
+	check(game.companion.enemy_type == "goblin" and game.shadow_drill.stats.mp == 10.0 and stats.mp == 6.0, "Drill charges only practice MP")
+	var target = game.enemies[0]
+	game.player.camera.look_at(target.global_position + Vector3.UP * 0.7)
+	await physics_frame
+	game.handle_shadow_command("shadow_attack")
+	check(game.companion.target == target, "Drill uses the real attack command")
+	game.companion.global_position = target.global_position + Vector3(0, 0, 1)
+	game.simulate(TICK)
+	game.handle_shadow_command("shadow_regroup")
+	check(game.shadow_drill.step == game.ShadowDrill.Step.COMPLETE, "Drill requires a real hit and regroup")
+	game.change_room("hub")
+	check(game.player.weapon_is_bow and stats.mp == 6.0 and stats.xp == xp and stats.points == points and stats.potions == potions and progress.stored_shadow_types == ["spitter"] and progress.unlocked_types == types, "Leaving drill preserves campaign equipment, MP, XP, loot and unlocks")
 	game.queue_free()
 	await process_frame
 

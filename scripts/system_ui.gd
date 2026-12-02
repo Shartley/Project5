@@ -219,6 +219,11 @@ func show_page(id: String) -> void:
 	stat_buttons.clear()
 	armory_buttons.clear()
 	points_label = null
+	if game.room == "shadow_drill" and id == "pause":
+		page_title.text = "SHADOW TRAINING"
+		button(body, "Resume drill", func(): action.emit("close", null))
+		button(body, "Leave drill / return to hub", func(): action.emit("hub", null))
+		return
 	match id:
 		"welcome", "pause":
 			page_title.text = "AWAKENING" if id == "welcome" else "SYSTEM / PAUSED"
@@ -236,6 +241,8 @@ func show_page(id: String) -> void:
 					button(body, "Begin daily workout", func(): action.emit("workout", null))
 				if Progress.workout_state != "active":
 					button(body, "Training", func(): action.emit("training", null))
+					if not game.xr_enabled:
+						button(body, "Shadow Training", func(): action.emit("shadow_drill", null))
 				else:
 					button(body, "Abandon workout / enter Penalty Zone", func(): action.emit("abandon", null))
 			elif game.room == "training":
@@ -357,8 +364,9 @@ func enemy_selector(optional: bool) -> OptionButton:
 func refresh_stats() -> void:
 	if status == null:
 		return
-	status.text = "LV %02d  /  RANK %s  /  %s" % [PlayerStats.level, PlayerStats.rank, "MAX" if PlayerStats.level == 50 else "%d / %d XP" % [PlayerStats.xp, PlayerStats.xp_cost()]]
-	var values := {"HP": [PlayerStats.hp, PlayerStats.max_hp()], "MP": [PlayerStats.mp, PlayerStats.max_mp()], "FATIGUE": [PlayerStats.fatigue, 100.0]}
+	var stats: Node = game.combat_stats()
+	status.text = "PRACTICE RESOURCES" if game.room == "shadow_drill" else "LV %02d  /  RANK %s  /  %s" % [stats.level, stats.rank, "MAX" if stats.level == 50 else "%d / %d XP" % [stats.xp, stats.xp_cost()]]
+	var values := {"HP": [stats.hp, stats.max_hp()], "MP": [stats.mp, stats.max_mp()], "FATIGUE": [stats.fatigue, 100.0]}
 	for kind: String in values:
 		resources[kind].max_value = values[kind][1]
 		resources[kind].value = values[kind][0]
@@ -368,7 +376,7 @@ func refresh_stats() -> void:
 	for stat: String in stat_labels:
 		stat_labels[stat].text = "%s   %d" % [stat, PlayerStats.stats[stat]]
 		stat_buttons[stat].disabled = PlayerStats.points <= 0
-	low_hp.visible = PlayerStats.hp < PlayerStats.max_hp() * 0.3
+	low_hp.visible = stats.hp < stats.max_hp() * 0.3
 
 func notify(message: String) -> void:
 	toast_label.text = message
@@ -406,6 +414,11 @@ func update_view(delta: float) -> void:
 		prompt.text = "[%s]\n%d / 10  /  %s" % [game.last_grade, game.practice.grades.size(), game.practice.last_report]
 	elif game.room == "penalty":
 		prompt.text = "SURVIVE  %02d:%02d\n%d / 4 CENTIPEDES" % [int(180 - game.penalty.elapsed) / 60, int(180 - game.penalty.elapsed) % 60, game.penalty.alive]
+	elif game.room == "shadow_drill":
+		context.text = "SHADOW TRAINING"
+		prompt.text = game.shadow_drill.instruction(game.drill_corpse_available())
+		controls.text = "Practice resources only   /   Esc to pause or leave"
+		objective.text = ""
 	elif game.is_campaign_gate():
 		prompt.text = game.warren_prompt()
 		if game.xr_enabled and not game.encounter.running:

@@ -26,9 +26,14 @@ var held := 0.0
 var needs_release := true
 var start_height := 0.0
 var xr_mode := false
+var practice_only := false
+var practice_shadows: Array[String] = []
+
+func stored_types() -> Array[String]:
+	return practice_shadows if practice_only else Progress.stored_shadow_types
 
 func offer(corpse: Node3D, enemy_type: String) -> void:
-	if not Campaign.ELIGIBLE.get(enemy_type, false) or not PROFILES.has(enemy_type) or enemy_type in Progress.stored_shadow_types:
+	if not Campaign.ELIGIBLE.get(enemy_type, false) or not PROFILES.has(enemy_type) or enemy_type in stored_types():
 		return
 	var marker := World.label(corpse, "", Vector3(0, 0.45, 0), 16, Color("c49cff"))
 	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -45,7 +50,7 @@ func _prune_candidates() -> void:
 		var candidate := candidates[index]
 		if not is_instance_valid(candidate.marker):
 			candidates.remove_at(index)
-		elif candidate.timer.time_left <= 0.0 or candidate.type in Progress.stored_shadow_types:
+		elif candidate.timer.time_left <= 0.0 or candidate.type in stored_types():
 			if candidate.marker == target:
 				cancel_hold()
 			candidate.marker.hide()
@@ -130,10 +135,14 @@ func _start_lift(hand: Node3D) -> void:
 
 func _attempt(candidate: Dictionary) -> void:
 	candidate.attempts += 1
-	if rng.randf() < chance_for(candidate.type, PlayerStats.rank):
-		Progress.register_stored_shadow_type(candidate.type)
+	if practice_only or rng.randf() < chance_for(candidate.type, PlayerStats.rank):
+		if practice_only:
+			if candidate.type not in practice_shadows:
+				practice_shadows.append(candidate.type)
+		else:
+			Progress.register_stored_shadow_type(candidate.type)
 		candidate.marker.hide()
-		var next := "See Training in the hub." if xr_mode else "Q selects. G summons for 10 MP."
+		var next := "Press Q to select it." if practice_only else ("See Training in the hub." if xr_mode else "Q selects. G summons for 10 MP.")
 		feedback.emit("%s shadow stored. %s" % [PROFILES[candidate.type].name, next])
 	elif candidate.attempts >= MAX_ATTEMPTS:
 		feedback.emit("Extraction failed. No attempts left on this corpse.")

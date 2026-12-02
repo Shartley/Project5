@@ -228,10 +228,12 @@ The website is the keyboard-and-mouse version. VR/AR is a separate Android app (
 
 **Once:** turn on Developer Mode for the headset in the Meta Horizon phone app, install Android's `adb` (Android SDK Platform-Tools), connect the headset by USB, put it on and press **Allow**.
 
-**Install an APK someone gave you**
+**Download and install**
+
+Download [awakening-quest.apk](https://github.com/Shartley/Project5/releases/download/quest-2026-12-02/awakening-quest.apk) (105 MB, a student test build; [release notes](https://github.com/Shartley/Project5/releases/tag/quest-2026-12-02)), then run this in the folder you saved it to:
 
 ```bash
-adb install -r awakening.apk
+adb install -r awakening-quest.apk
 adb shell am start -n org.project5.awakening/com.godot.game.GodotAppLauncher
 ```
 
